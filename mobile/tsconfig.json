@@ -1,6 +1,11 @@
 {
   "compilerOptions": {
-    "jsx": "react"
+    "jsx": "react",
+    "paths": {
+      "@/*": ["./*"]
+    }
   },
-  "extends": "@tsconfig/react-native/tsconfig.json"
+  "include": ["**/*.ts", "**/*.tsx","types.d.ts"],
+  "extends": "@tsconfig/react-native/tsconfig.json",
+  "exclude": ["node_modules"]
 }

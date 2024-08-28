@@ -1,0 +1,104 @@
+import React, {useState} from 'react';
+import {
+  View,
+  Share,
+  Button,
+  Modal,
+  FlatList,
+  TouchableOpacity,
+  Text,
+  StyleSheet,
+} from 'react-native';
+
+export const NavigationBar = ({
+  goBack,
+  goForward,
+  canGoBack,
+  canGoForward,
+  loadUrl,
+}: WVNavigationBar) => {
+  const [showWindowsModal, setShowWindowsModal] = useState(false);
+  const [windows, setWindows] = useState([
+    {url: 'https://example.com', active: true},
+  ]);
+  const addWindow = (url: string) => {
+    setWindows([...windows, {url, active: false}]);
+  };
+
+  const share = async () => {
+    try {
+      const result = await Share.share({
+        message: 'Check out this website!',
+        // Vous pouvez aussi partager l'URL actuelle du WebView
+      });
+    } catch (error) {
+      console.error(error);
+    }
+  };
+
+  const selectWindow = (index: any) => {
+    const newWindows = windows.map((window, idx) => ({
+      ...window,
+      active: idx === index,
+    }));
+    setWindows(newWindows);
+    setShowWindowsModal(false);
+    loadUrl(newWindows[index].url);
+    // webViewRef.current?.loadUrl(newWindows[index].url);
+  };
+
+  const renderWindowItem = ({item, index}) => (
+    <TouchableOpacity
+      style={styles.windowItem}
+      onPress={() => selectWindow(index)}>
+      <Text>{item.url}</Text>
+    </TouchableOpacity>
+  );
+
+  return (
+    <>
+      <View
+        style={{
+          flexDirection: 'row',
+          justifyContent: 'space-around',
+          padding: 10,
+        }}>
+        <Button title="Back" onPress={goBack} disabled={!canGoBack} />
+        <Button title="Forward" onPress={goForward} disabled={!canGoForward} />
+        <Button title="Share" onPress={share} />
+        <Button title="Fenêtres" onPress={() => setShowWindowsModal(true)} />
+      </View>
+      <Modal
+        visible={showWindowsModal}
+        onRequestClose={() => setShowWindowsModal(false)}>
+        <FlatList
+          data={windows}
+          renderItem={renderWindowItem}
+          keyExtractor={(item, index) => index.toString()}
+        />
+        <Button
+          title="Ajouter Fenêtre"
+          onPress={() => addWindow('https://example.com')}
+        />
+      </Modal>
+    </>
+  );
+};
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    padding: 10,
+  },
+  windowItem: {
+    padding: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#ddd',
+  },
+});
