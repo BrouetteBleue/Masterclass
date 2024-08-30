@@ -102,3 +102,25 @@ export function getFolderInfo(folderId: number): Promise<any> {
     });
   });
 }
+
+export function getWindows(): Promise<window[]> {
+  return new Promise((resolve, reject) => {
+    db.transaction(tx => {
+      tx.executeSql(
+        'SELECT * FROM windows',
+        [],
+        (_, result) => {
+          const windowsArray = [];
+          for (let i = 0; i < result.rows.length; i++) {
+            windowsArray.push(result.rows.item(i));
+          }
+          resolve(windowsArray);
+        },
+        (_, error) => {
+          reject(error);
+          return false;
+        },
+      );
+    });
+  });
+}

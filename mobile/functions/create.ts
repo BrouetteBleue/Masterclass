@@ -133,6 +133,23 @@ export function createDatabase(): Promise<void> {
           },
         );
 
+        // create files table
+        tx.executeSql(
+          `CREATE TABLE IF NOT EXISTS windows (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT,
+            url TEXT,
+            preview TEXT,
+            date DATE
+          )`,
+          [],
+          () => {},
+          (tx, err) => {
+            reject(err);
+            return false;
+          },
+        );
+
         // if everything ok
         resolve();
       },
@@ -180,67 +197,20 @@ export function insertFile(data: FileData): Promise<void> {
   });
 }
 
-
-
-
-
-function checkAndSendData(action) {
-
-  if(isShortVideoPage()){
-
-    if (videoUrls.length >= 2) {
-      let currentShortUrl = videoUrls[videoUrls.length - 2].url;
-      let currentShortTitle = videoUrls[videoUrls.length - 2].title;
-      window.ReactNativeWebView.postMessage(currentShortUrl);
-      window.ReactNativeWebView.postMessage(currentShortTitle);
-
-      if (currentShortUrl && currentShortTitle == getShortTitleElement() && action == "play") { // si on a la derniere url et le titre
-        if(currentTitle !== getShortTitleElement()){ 
-          currentTitle = getShortTitleElement();
-        }
- 
-        sendData(action, currentShortUrl, currentShortTitle); // on envoie les données
-        lastVideoUrl = '';  // Réinitialisez l'url pour le prochain son (pour éviter de renvoyer la même url)
-        lastVideoTitle = '';
-      }
-
-    }
-
-  }
-
-}
-
-(function() {
-  const originalFetch = window.fetch;
-
-  window.fetch = async function(...args) {
-    // Intercepter la réponse sans affecter la requête d'origine
-    const response = await originalFetch.apply(this, args);
-
-    // Clone la réponse pour ne pas perturber le flux de traitement original
-    const clone = response.clone();
-
-    // Traiter le clone pour extraire les informations spécifiques
-    clone.json().then(data => {
-      if (args[0].url.includes('player?')) {
-        if (data.streamingData && data.streamingData.formats && data.streamingData.formats.length > 0) {
-          if (!isHomePage()) {
-
-              // window.ReactNativeWebView.postMessage("test" );
-              lastVideoUrl = data.streamingData.formats[1].url;
-              lastVideoTitle = data.videoDetails.title;
-              videoUrls.push({ url: lastVideoUrl, title: lastVideoTitle });  // ajoute à la liste
-            // }
-          }
-        }
-      }
-    }).catch(e => {
-      // Gérer les erreurs de traitement du clone
-      // console.error("Erreur lors de l'extraction de l'URL de la vidéo :", e);
-      // window.ReactNativeWebView.postMessage(e);
+export function insertWindow(name: string, url: string, preview: string) {
+  return new Promise<void>((resolve, reject) => {
+    db.transaction(tx => {
+      tx.executeSql(
+        'INSERT INTO windows (name, url, preview, date) VALUES (?, ?, ?, ?)',
+        [name, url, preview, new Date().toISOString()],
+        () => {
+          resolve();
+        },
+        (tx, error) => {
+          reject(error);
+          return false;
+        },
+      );
     });
-
-    // Retourner la réponse originale pour ne pas perturber le traitement normal de la requête
-    return response;
-  };
-})();
+  });
+}

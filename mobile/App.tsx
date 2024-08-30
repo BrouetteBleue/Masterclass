@@ -9,9 +9,10 @@ import {CurrentUrlProvider} from './hooks/useCurrentUrl';
 import Constants from 'expo-constants';
 
 export default function App() {
-  console.log(Constants.systemFonts);
+  console.log('ICI' + Constants.systemFonts);
   const checkFirstLaunch = async () => {
     try {
+      await AsyncStorage.removeItem('hasLaunched');
       const hasLaunched = await AsyncStorage.getItem('hasLaunched');
       if (hasLaunched === null) {
         // first launch

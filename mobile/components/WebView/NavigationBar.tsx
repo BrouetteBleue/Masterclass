@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useState, use} from 'react';
 import {
   View,
   Share,
@@ -9,6 +9,8 @@ import {
   Text,
   StyleSheet,
 } from 'react-native';
+import {insertWindow} from '@/functions/create';
+import {getWindows} from '@/functions/read';
 
 export const NavigationBar = ({
   goBack,
@@ -18,11 +20,18 @@ export const NavigationBar = ({
   loadUrl,
 }: WVNavigationBar) => {
   const [showWindowsModal, setShowWindowsModal] = useState(false);
-  const [windows, setWindows] = useState([
-    {url: 'https://example.com', active: true},
-  ]);
+  const [windows, setWindows] = useState<Window[]>([]);
+
   const addWindow = (url: string) => {
-    setWindows([...windows, {url, active: false}]);
+    const newWindow: Window = {
+      id: windows.length,
+      name: 'test de zinzin',
+      url,
+      preview: 'oui',
+      date: new Date(),
+    };
+    insertWindow(newWindow.name, newWindow.url, newWindow.preview);
+    setWindows([...windows, newWindow]);
   };
 
   const share = async () => {
@@ -47,6 +56,12 @@ export const NavigationBar = ({
     // webViewRef.current?.loadUrl(newWindows[index].url);
   };
 
+  const handleShowWindows = async () => {
+    const windows = await getWindows();
+    setWindows(windows);
+    setShowWindowsModal(true);
+  };
+
   const renderWindowItem = ({item, index}) => (
     <TouchableOpacity
       style={styles.windowItem}
@@ -66,7 +81,7 @@ export const NavigationBar = ({
         <Button title="Back" onPress={goBack} disabled={!canGoBack} />
         <Button title="Forward" onPress={goForward} disabled={!canGoForward} />
         <Button title="Share" onPress={share} />
-        <Button title="Fenêtres" onPress={() => setShowWindowsModal(true)} />
+        <Button title="Fenêtres" onPress={() => handleShowWindows()} />
       </View>
       <Modal
         visible={showWindowsModal}
@@ -78,7 +93,7 @@ export const NavigationBar = ({
         />
         <Button
           title="Ajouter Fenêtre"
-          onPress={() => addWindow('https://example.com')}
+          onPress={() => addWindow('https://m.soundcloud.com/')}
         />
       </Modal>
     </>

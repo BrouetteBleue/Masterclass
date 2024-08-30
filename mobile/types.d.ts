@@ -6,6 +6,14 @@ declare global {
     path: string | null;
   };
 
+  type Window = {
+    id: number;
+    name: string;
+    url: string;
+    preview: string;
+    date: Date;
+  };
+
   type DLModal = {
     modalVisible: boolean;
     setModalVisible: (visible: boolean) => void;
