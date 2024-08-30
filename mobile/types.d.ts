@@ -5,6 +5,15 @@ declare global {
     parentId: number | null;
     path: string | null;
   };
+  export interface File {
+    name: string;
+    file_name: string;
+    folder_id: number | null;
+    date: string;
+    duration: number;
+    size: number;
+    extension: string | undefined;
+  }
 
   type Window = {
     id: number;

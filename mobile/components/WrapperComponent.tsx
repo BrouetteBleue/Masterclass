@@ -1,10 +1,10 @@
 // WrapperComponent to display the media player over all the screens
-import React, {useState} from 'react';
+import React from 'react';
 import {SafeAreaView} from 'react-native';
-import BottomTab from './BottomTab';
-import MediaPlayer from './MediaPlayer';
-import {useCurrentUrl} from '../hooks/useCurrentUrl';
-import {NavigationProvider} from '../hooks/useHeaderContext';
+import BottomTab from '@/components/BottomTab';
+import MediaPlayer from '@/components/MediaPlayer';
+import {useCurrentUrl} from '@/hooks/useCurrentUrl';
+import {NavigationProvider} from '@/hooks/useHeaderContext';
 
 const WrapperComponent = () => {
   const {currentUrl, setCurrentUrl} = useCurrentUrl();

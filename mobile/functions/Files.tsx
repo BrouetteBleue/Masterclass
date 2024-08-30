@@ -1,13 +1,4 @@
-import SQLite from 'react-native-sqlite-storage';
-
-const db = SQLite.openDatabase(
-  {
-    name: 'files.db',
-    location: 'default',
-  },
-  () => console.log('Database opened'),
-  error => console.log('Error opening database', error),
-);
+import {db} from '@/functions/Main';
 
 export function fetchFiles(
   folderId: number | null,
@@ -50,8 +41,7 @@ export function fetchFiles(
                   for (let i = 0; i < filesResult.rows.length; i++) {
                     filesArray.push(filesResult.rows.item(i));
                   }
-
-                  const combinedResults = foldersArray.concat(filesArray);              
+                  const combinedResults = foldersArray.concat(filesArray);
                   resolve(combinedResults);
                 },
                 (_, error) => {
@@ -87,36 +77,25 @@ export function fetchFiles(
   });
 }
 
-export function getFolderInfo(folderId: number): Promise<any> {
+// insert file into database
+export function insertFile(data: File): Promise<void> {
   return new Promise((resolve, reject) => {
     db.transaction(tx => {
       tx.executeSql(
-        'SELECT * FROM folders WHERE id = ?',
-        [folderId],
-        (_, result) => resolve(result.rows.item(0)),
-        (_, error) => {
-          reject(error);
-          return false;
+        'INSERT INTO files (name, file_name, folder_id, date, duration, size, extension) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [
+          data.name,
+          data.file_name,
+          data.folder_id,
+          data.date,
+          data.duration,
+          data.size,
+          data.extension,
+        ],
+        () => {
+          resolve();
         },
-      );
-    });
-  });
-}
-
-export function getWindows(): Promise<window[]> {
-  return new Promise((resolve, reject) => {
-    db.transaction(tx => {
-      tx.executeSql(
-        'SELECT * FROM windows',
-        [],
-        (_, result) => {
-          const windowsArray = [];
-          for (let i = 0; i < result.rows.length; i++) {
-            windowsArray.push(result.rows.item(i));
-          }
-          resolve(windowsArray);
-        },
-        (_, error) => {
+        (tx, error) => {
           reject(error);
           return false;
         },

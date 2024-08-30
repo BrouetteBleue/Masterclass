@@ -10,8 +10,8 @@ import {
 } from 'react-native';
 import * as FileSystem from 'expo-file-system';
 import Sound from 'react-native-sound';
-import {insertFile, FileData} from '@/functions/create';
-import {fetchFiles, getFolderInfo} from '@/functions/read';
+import {insertFile, fetchFiles} from '@/functions/Files';
+import {getFolderInfo} from '@/functions/Folders';
 import FileThumbnail from '@/components/FileThumnail';
 import PlayerBtn from '@/components/Buttons/PlayerBtn';
 
@@ -113,7 +113,7 @@ export const DownloadModal = ({
 
         if (fileInfo.exists && !fileInfo.isDirectory) {
           const date = new Date().toISOString().split('T')[0];
-          const data: FileData = {
+          const data: File = {
             name: name,
             file_name: cleanedTitle,
             folder_id: currentFolder.id || null,

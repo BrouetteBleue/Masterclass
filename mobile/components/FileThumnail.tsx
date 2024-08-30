@@ -1,12 +1,12 @@
-import {StyleSheet, Text, View, Pressable, Image} from 'react-native';
+import {Text, View, Pressable, Image} from 'react-native';
 import React, {useState, useEffect} from 'react';
 import * as Thumb from 'expo-video-thumbnails';
 import * as FileSystem from 'expo-file-system';
 import PlayBtn from '../assets/PlayBtn';
-import {getFolderInfo} from '../functions/read';
+import {getFolderInfo} from '@/functions/Folders';
 
 export default function FileThumbnail({data, onSelect}) {
-  console.log("alaide ???" + data.name);
+  console.log('alaide ???' + data.name);
 
   const [thumbnail, setThumbnail] = useState<{uri: string} | null>(null);
   const handleClick = () => {

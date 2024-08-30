@@ -9,12 +9,12 @@ import {
 import React, {useState, useEffect, useCallback} from 'react';
 import * as FileSystem from 'expo-file-system';
 import {EventRegister} from 'react-native-event-listeners';
-import FileThumbnail from '../components/FileThumnail';
+import FileThumbnail from '@/components/FileThumnail';
 import {createStackNavigator} from '@react-navigation/stack';
-import {useCurrentUrl} from '../hooks/useCurrentUrl';
-import {useNavigationContext} from '../hooks/useHeaderContext';
+import {useCurrentUrl} from '@/hooks/useCurrentUrl';
+import {useNavigationContext} from '@/hooks/useHeaderContext';
 import {useFocusEffect} from '@react-navigation/native';
-import {fetchFiles} from '../functions/read';
+import {fetchFiles} from '@/functions/Files';
 
 const Stack = createStackNavigator();
 
@@ -58,12 +58,14 @@ export const HomeScreen = ({route, navigation}) => {
 
       // determine if back button should be shown
       setCanGoBack(navigation.getState().index > 0);
-console.log("FILE SYSTEM DOCUMENT DIRECTORY"+FileSystem.documentDirectory);
+      console.log(
+        'FILE SYSTEM DOCUMENT DIRECTORY' + FileSystem.documentDirectory,
+      );
 
       fetchFiles(route.params?.folder || null)
         .then(data => {
-          data.map((item) => {
-            console.log("AAAAAAAAAA"+item.name);
+          data.map(item => {
+            console.log('AAAAAAAAAA' + item.name);
           });
           setData(data);
         })

@@ -10,11 +10,11 @@ import {
 } from 'react-native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {useNavigation} from '@react-navigation/native';
-import {FileExplorerStack} from '../screens/HomeScreen';
-import WebScreen from '../screens/WebScreen';
-import PlayerBtn from './Buttons/PlayerBtn';
-import createFolder from '../functions/create';
-import {useNavigationContext} from '../hooks/useHeaderContext';
+import {FileExplorerStack} from '@/screens/HomeScreen';
+import WebScreen from '@/screens/WebScreen';
+import PlayerBtn from '@/components/Buttons/PlayerBtn';
+import createFolder from '@/functions/Folders';
+import {useNavigationContext} from '@/hooks/useHeaderContext';
 
 const screenHeight = Dimensions.get('screen').height;
 

@@ -1,6 +1,6 @@
-import React, {useState, useEffect, useRef} from 'react';
+import React from 'react';
 import {View, TouchableWithoutFeedback} from 'react-native';
-import PlayerBtn from './Buttons/PlayerBtn';
+import PlayerBtn from '@/components/Buttons/PlayerBtn';
 
 interface MediaPlayerControlProps {
   isMediaControlVisible: boolean;

@@ -1,18 +1,9 @@
-import {
-  StyleSheet,
-  Text,
-  View,
-  Pressable,
-  ScrollView,
-  Animated,
-  PanResponder,
-  Dimensions,
-} from 'react-native';
+import {View, Animated, PanResponder, Dimensions} from 'react-native';
 import React, {useState, useEffect, useRef} from 'react';
 // import Video, {VideoRef} from 'react-native-video';
 import {Video, Audio, ResizeMode} from 'expo-av';
 import {EventRegister} from 'react-native-event-listeners';
-import MediaPlayerControl, {LoopState} from './MediaPlayerControl';
+import MediaPlayerControl, {LoopState} from '@/components/MediaPlayerControl';
 
 interface MediaPlayerProps {
   uri: string;

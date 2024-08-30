@@ -1,4 +1,4 @@
-import React, {useState, use} from 'react';
+import React, {useState} from 'react';
 import {
   View,
   Share,
@@ -9,8 +9,8 @@ import {
   Text,
   StyleSheet,
 } from 'react-native';
-import {insertWindow} from '@/functions/create';
-import {getWindows} from '@/functions/read';
+import {insertWindow} from '@/functions/Windows';
+import {getWindows} from '@/functions/Windows';
 
 export const NavigationBar = ({
   goBack,
