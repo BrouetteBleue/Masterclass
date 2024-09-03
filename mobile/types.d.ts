@@ -1,14 +1,16 @@
 declare global {
   type Folder = {
-    id: number | null;
+    id: number;
     name: string | null;
     parentId: number | null;
     path: string | null;
   };
   export interface File {
+    id?: number | null;
     name: string;
     file_name: string;
     folder_id: number | null;
+    thumbnail: string | null;
     date: string;
     duration: number;
     size: number;

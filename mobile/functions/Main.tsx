@@ -38,6 +38,7 @@ export function createDatabase(): Promise<void> {
               name TEXT,
               file_name TEXT,
               folder_id INTEGER,
+              thumbnail TEXT,
               date DATE,
               duration TEXT,
               size TEXT,

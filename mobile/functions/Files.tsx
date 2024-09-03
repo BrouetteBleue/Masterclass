@@ -77,16 +77,41 @@ export function fetchFiles(
   });
 }
 
+export function getAll() {
+  console.log('GET ALL');
+  return new Promise((resolve, reject) => {
+    db.transaction(tx => {
+      tx.executeSql(
+        'SELECT * FROM files',
+        [],
+        (_, result) => {
+          const filesArray = [];
+          for (let i = 0; i < result.rows.length; i++) {
+            filesArray.push(result.rows.item(i));
+          }
+          console.log('RESULTAT : ' + result.rows.item(7).file_name);
+          resolve(filesArray);
+        },
+        (_, error) => {
+          reject(error);
+          return false;
+        },
+      );
+    });
+  });
+}
+
 // insert file into database
 export function insertFile(data: File): Promise<void> {
   return new Promise((resolve, reject) => {
     db.transaction(tx => {
       tx.executeSql(
-        'INSERT INTO files (name, file_name, folder_id, date, duration, size, extension) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO files (name, file_name, folder_id, thumbnail, date, duration, size, extension) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [
           data.name,
           data.file_name,
           data.folder_id,
+          data.thumbnail,
           data.date,
           data.duration,
           data.size,
@@ -96,6 +121,54 @@ export function insertFile(data: File): Promise<void> {
           resolve();
         },
         (tx, error) => {
+          reject(error);
+          return false;
+        },
+      );
+    });
+  });
+}
+
+// update file in database
+export function updateFile(data: File): Promise<void> {
+  return new Promise((resolve, reject) => {
+    db.transaction(tx => {
+      tx.executeSql(
+        'UPDATE files SET name = ?, file_name = ?, folder_id = ?, thumbnail = ?, date = ?, duration = ?, size = ?, extension = ? WHERE id = ?',
+        [
+          data.name,
+          data.file_name,
+          data.folder_id,
+          data.thumbnail,
+          data.date,
+          data.duration,
+          data.size,
+          data.extension,
+          data.id,
+        ],
+        () => {
+          resolve();
+        },
+        (tx, error) => {
+          reject(error);
+          return false;
+        },
+      );
+    });
+  });
+}
+
+// get thumbnail from database
+export function getThumbnail(id: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    db.transaction(tx => {
+      tx.executeSql(
+        'SELECT thumbnail FROM files WHERE id = ?',
+        [id],
+        (_, result) => {
+          resolve(result.rows.item(0).thumbnail);
+        },
+        (_, error) => {
           reject(error);
           return false;
         },

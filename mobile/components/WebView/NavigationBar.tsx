@@ -7,6 +7,7 @@ import {
   FlatList,
   TouchableOpacity,
   Text,
+  Pressable,
   StyleSheet,
 } from 'react-native';
 import {insertWindow} from '@/functions/Windows';
@@ -86,6 +87,9 @@ export const NavigationBar = ({
       <Modal
         visible={showWindowsModal}
         onRequestClose={() => setShowWindowsModal(false)}>
+        <Pressable onPress={() => setShowWindowsModal(false)}>
+          <Text>X</Text>
+        </Pressable>
         <FlatList
           data={windows}
           renderItem={renderWindowItem}

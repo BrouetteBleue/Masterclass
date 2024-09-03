@@ -14,6 +14,7 @@ import {insertFile, fetchFiles} from '@/functions/Files';
 import {getFolderInfo} from '@/functions/Folders';
 import FileThumbnail from '@/components/FileThumnail';
 import PlayerBtn from '@/components/Buttons/PlayerBtn';
+import * as Thumb from 'expo-video-thumbnails';
 
 export const DownloadModal = ({
   modalVisible,
@@ -25,7 +26,7 @@ export const DownloadModal = ({
 }: DLModal) => {
   //   const [modalVisible, setModalVisible] = useState(false);
   //   const [directoryModalVisible, setDirectoryModalVisible] = useState(false);
-  const [folders, setFolders] = useState([]);
+  const [folders, setFolders] = useState<Folder[]>([]);
   // const [mediaInfos, setMediaInfos] = useState({url: '', title: ''});
   const [isMessageProcessing, setIsMessageProcessing] = useState(false);
   const windowWidth = Dimensions.get('window').width;
@@ -36,6 +37,7 @@ export const DownloadModal = ({
     parentId: null,
     path: null,
   });
+  const [finalTitle, setFinalTitle] = useState(mediaInfos.title);
 
   const loadFolders = async (folderId: number | null) => {
     const fetchedFolders = await fetchFiles(folderId, 'folders');
@@ -89,6 +91,138 @@ export const DownloadModal = ({
     setIsMessageProcessing(false);
   };
 
+  const getMediaTitle = async (url: string) => {
+    try {
+      const response = await fetch(
+        `http://192.168.1.34:3000/getMediaInfo?url=${encodeURIComponent(url)}`,
+      );
+      const data = await response.json();
+      return data.title;
+    } catch (error) {
+      console.error('Error fetching media info:', error);
+      return null;
+    }
+  };
+
+  useEffect(() => {
+    if (modalVisible) {
+      const fetchTitle = async () => {
+        const fetchedTitle = await getMediaTitle(uri);
+        if (fetchedTitle) {
+          setFinalTitle(fetchedTitle);
+        }
+      };
+
+      const timeoutId = setTimeout(() => {
+        if (!finalTitle) {
+          setFinalTitle(mediaInfos.title);
+        }
+      }, 2000); // Délai de 2 secondes
+
+      fetchTitle();
+
+      return () => clearTimeout(timeoutId); // Nettoyage du timeout si le composant est démonté
+    }
+  }, [modalVisible, uri, mediaInfos.title]);
+
+  const handleDownload = async (url: string) => {
+    try {
+      console.log(
+        'Téléchargement du média : ' + url + ' média : ' + finalTitle,
+      );
+
+      const cleanedTitle = finalTitle.replace(/[^a-zA-Z0-9]/g, '');
+      let directory = currentFolder.path || FileSystem.documentDirectory;
+
+      const isAudio =
+        url.includes('soundcloud') ||
+        url.endsWith('.mp3') ||
+        mediaInfos.url.includes('audio');
+      const extension = isAudio ? 'mp3' : 'mp4';
+
+      let fileUri = `${directory}${cleanedTitle}.${extension}`;
+
+      let counter = 1;
+      while (await FileSystem.getInfoAsync(fileUri).then(info => info.exists)) {
+        fileUri = `${directory}${cleanedTitle}(${counter}).${extension}`;
+        counter++;
+      }
+
+      const api = `http://192.168.1.34:3000/getVideoUrl?url=${encodeURIComponent(
+        mediaInfos.url,
+      )}`;
+      const downloadRes = await FileSystem.downloadAsync(api, fileUri);
+
+      console.log(`Fichier téléchargé et sauvegardé à ${downloadRes.uri}`);
+
+      if (isAudio) {
+        await convertMedia(downloadRes.uri, finalTitle, cleanedTitle);
+      }
+
+      let thumbnailPath = null;
+
+      try {
+        const {uri} = await Thumb.getThumbnailAsync(fileUri, {
+          time: 10000, // Par exemple, 10 secondes dans la vidéo
+        });
+
+        thumbnailPath = `${FileSystem.documentDirectory}thumbnails/${cleanedTitle}_thumb.jpg`;
+
+        await FileSystem.moveAsync({
+          from: uri,
+          to: thumbnailPath,
+        });
+
+        console.log('Miniature générée et sauvegardée à', thumbnailPath);
+      } catch (error) {
+        console.error('Erreur en générant la miniature:', error);
+      }
+
+      await insertFileInDatabase(downloadRes.uri, cleanedTitle, thumbnailPath, extension);
+
+      closeWebViewTransaction();
+    } catch (error) {
+      console.error('Erreur lors du téléchargement:', error);
+    }
+  };
+
+  const insertFileInDatabase = async (
+    uri: string,
+    cleanedTitle: string,
+    thumbnailPath: string | null,
+    extension: string,
+  ) => {
+    try {
+      // Obtenir les informations du fichier
+      const fileInfo = await FileSystem.getInfoAsync(uri, {size: true});
+
+      if (fileInfo.exists && !fileInfo.isDirectory) {
+        const date = new Date().toISOString().split('T')[0];
+        const data: File = {
+          name: cleanedTitle + '.' + extension,
+          file_name: cleanedTitle + '.' + extension,
+          folder_id: currentFolder.id || null,
+          thumbnail: thumbnailPath,
+          date: date,
+          duration: 0, // Ajoutée après la conversion si c'est un fichier audio
+          size: fileInfo.size,
+          extension: extension,
+        };
+
+        // Insérer les informations du fichier dans la base de données
+        await insertFile(data);
+        console.log('Fichier inséré');
+      } else {
+        console.log("Le fichier n'existe pas");
+      }
+    } catch (error) {
+      console.error(
+        "Erreur lors de l'insertion du fichier dans la base de données:",
+        error,
+      );
+    }
+  };
+
   const convertMedia = async (
     uri: string,
     name: string,
@@ -96,8 +230,6 @@ export const DownloadModal = ({
   ) => {
     try {
       console.log('URI:', uri);
-      const extension = uri.split('.').pop();
-
       let sound = new Sound(uri, '', async error => {
         if (error) {
           console.log('Erreur lors du chargement du son:', error);
@@ -108,109 +240,27 @@ export const DownloadModal = ({
         let duration = sound.getDuration();
         console.log('Durée:', duration);
 
-        // Obtenir les informations du fichier
-        const fileInfo = await FileSystem.getInfoAsync(uri, {size: true});
-
-        if (fileInfo.exists && !fileInfo.isDirectory) {
-          const date = new Date().toISOString().split('T')[0];
-          const data: File = {
-            name: name,
-            file_name: cleanedTitle,
-            folder_id: currentFolder.id || null,
-            date: date,
-            duration: duration,
-            size: fileInfo.size,
-            extension: extension,
-          };
-
-          // Insérer les informations du fichier dans la base de données
-          insertFile(data)
-            .then(() => {
-              console.log('Fichier inséré');
-            })
-            .catch(error => {
-              console.log("Erreur lors de l'insertion du fichier:", error);
-            });
-        } else {
-          console.log("Le fichier n'existe pas");
-        }
+        // Mise à jour des informations du fichier dans la base de données avec la durée
+        await updateFileWithDuration(cleanedTitle, duration);
       });
     } catch (error) {
       console.error('Erreur:', error);
     }
   };
 
-  const handleDownload = async (url: string) => {
-    console.log('Téléchargement du média' + url);
-
-    const cleanedTitle = mediaInfos.title.replace(/[^a-zA-Z0-9]/g, '');
-    let directory = currentFolder.path || FileSystem.documentDirectory;
-    const extension = uri.includes('soundcloud') ? '.mp3' : '.mp4';
-    let fileUri = `${directory}${cleanedTitle}${extension}`;
-
-    // verify if file already exists
-    let counter = 1;
-    while (await FileSystem.getInfoAsync(fileUri).then(info => info.exists)) {
-      fileUri = `${directory}${cleanedTitle}(${counter})${extension}`;
-      counter++;
-    }
-
-    if (uri.includes('soundcloud')) {
-      const url = `http://192.168.1.34:3000/convert?url=${encodeURIComponent(
-        mediaInfos.url,
-      )}&title=${cleanedTitle}`;
-      const response = await fetch(url);
-      const blob = await response.blob();
-
-      const reader = new FileReader();
-      reader.onload = async function () {
-        if (typeof reader.result === 'string') {
-          const base64data = reader.result.split(',')[1];
-          await FileSystem.writeAsStringAsync(fileUri, base64data, {
-            encoding: FileSystem.EncodingType.Base64,
-          });
-          convertMedia(fileUri, mediaInfos.title, cleanedTitle + '.mp3');
-        }
-      };
-      reader.readAsDataURL(blob);
-      console.log(`Fichier téléchargé et sauvegardé à ${fileUri}`);
-
-      closeWebViewTransaction();
-    } else {
-      // try {
-      //   const download = FileSystem.createDownloadResumable(
-      //     mediaInfos.url,
-      //     fileUri,
-      //   );
-      //   const {uri: downloadedUrl} = await download.downloadAsync();
-      //   console.log(`Fichier téléchargé et sauvegardé à ${downloadedUrl}`);
-
-      //   convertMedia(downloadedUrl, mediaInfos.title, cleanedTitle + '.mp4');
-      //   closeWebViewTransaction();
-      // } catch (error) {
-      //   console.log(`Erreur: ${error}`);
-      // }
-
-      try {
-        const response = await fetch(mediaInfos.url);
-        const blob = await response.blob();
-
-        const reader = new FileReader();
-        reader.onload = async () => {
-          if (typeof reader.result === 'string') {
-            const base64data = reader.result.split(',')[1];
-            await FileSystem.writeAsStringAsync(fileUri, base64data, {
-              encoding: FileSystem.EncodingType.Base64,
-            });
-            console.log(`Fichier téléchargé et sauvegardé à ${fileUri}`);
-            convertMedia(fileUri, mediaInfos.title, cleanedTitle + extension);
-            closeWebViewTransaction();
-          }
-        };
-        reader.readAsDataURL(blob);
-      } catch (error) {
-        console.log(`Erreur lors du téléchargement: ${error}`);
-      }
+  const updateFileWithDuration = async (
+    cleanedTitle: string,
+    duration: number,
+  ) => {
+    try {
+      // Mise à jour de la durée dans la base de données
+      await updateFile(cleanedTitle, {duration: duration.toString()});
+      console.log('Durée mise à jour dans la base de données');
+    } catch (error) {
+      console.error(
+        'Erreur lors de la mise à jour de la durée dans la base de données:',
+        error,
+      );
     }
   };
 
@@ -273,7 +323,7 @@ export const DownloadModal = ({
                   Nom du fichier :{' '}
                 </Text>
                 <TextInput
-                  value={mediaInfos.title}
+                  value={finalTitle}
                   style={{borderWidth: 2, width: 300}}
                 />
               </View>

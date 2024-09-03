@@ -14,7 +14,7 @@ import {createStackNavigator} from '@react-navigation/stack';
 import {useCurrentUrl} from '@/hooks/useCurrentUrl';
 import {useNavigationContext} from '@/hooks/useHeaderContext';
 import {useFocusEffect} from '@react-navigation/native';
-import {fetchFiles} from '@/functions/Files';
+import {fetchFiles, getAll} from '@/functions/Files';
 
 const Stack = createStackNavigator();
 
@@ -47,7 +47,7 @@ export const HomeScreen = ({route, navigation}) => {
 
   const handleFilePress = (url: string) => {
     setCurrentUrl(url);
-    // console.log("AAAAAAAAAA"+currentUrl);
+    console.log("EEEEEEEEEEEEEEEEEEEEE"+url);
     // console.log(url);
   };
 
@@ -62,7 +62,7 @@ export const HomeScreen = ({route, navigation}) => {
         'FILE SYSTEM DOCUMENT DIRECTORY' + FileSystem.documentDirectory,
       );
 
-      fetchFiles(route.params?.folder || null)
+      fetchFiles(route.params?.folder || null, 'all')
         .then(data => {
           data.map(item => {
             console.log('AAAAAAAAAA' + item.name);
@@ -88,6 +88,18 @@ export const HomeScreen = ({route, navigation}) => {
       files.forEach((fileName, index) => {
         console.log(`${index + 1}. ${fileName}`);
       });
+      const test = getAll();
+      // test.then(data => {
+      //   data.map(item => {
+      //     console.log('AAAAAAAAAA' + item.name);
+      // )
+
+      console.log('Files in Database:');
+      const filesArray = await getAll();
+      filesArray.forEach((file, index) => {
+        console.log(`${index + 1} 111111111111111. ${file.name}`);
+      });
+
     } catch (error) {
       console.error('Error reading document directory:', error);
     }

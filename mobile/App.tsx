@@ -3,8 +3,9 @@ import {StatusBar} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {NavigationContainer} from '@react-navigation/native';
 import WrapperComponent from '@/components/WrapperComponent';
+import * as FileSystem from 'expo-file-system';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {createDatabase} from '@/functions/main';
+import {createDatabase} from '@/functions/Main';
 import {CurrentUrlProvider} from '@/hooks/useCurrentUrl';
 import Constants from 'expo-constants';
 
@@ -20,6 +21,14 @@ export default function App() {
 
         await AsyncStorage.setItem('hasLaunched', 'true');
         createDatabase();
+
+        const thumbnailDirectory = `${FileSystem.documentDirectory}thumbnails/`;
+        const dirInfo = await FileSystem.getInfoAsync(thumbnailDirectory);
+        if (!dirInfo.exists) {
+          await FileSystem.makeDirectoryAsync(thumbnailDirectory, {
+            intermediates: true,
+          });
+        }
       }
     } catch (error) {
       console.error(error);

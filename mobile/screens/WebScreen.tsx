@@ -38,11 +38,12 @@ export default function WebScreen() {
   const [isWebViewVisible, setIsWebViewVisible] = useState(false);
   const [canGoBack, setCanGoBack] = useState(false);
   const [canGoForward, setCanGoForward] = useState(false);
-  const [windows, setWindows] = useState([
-    {url: 'https://example.com', active: true},
-  ]);
-  const [showWindowsModal, setShowWindowsModal] = useState(false);
 
+  const displayDlModal = () => {
+    setTimeout(() => {
+      setModalVisible(true);
+    }, 2000);
+  }
 
   const redirectToWebsite = (url: string) => {
     setIsWebViewVisible(true);
@@ -81,6 +82,13 @@ export default function WebScreen() {
         <WebViewComponent
           ref={webViewRef}
           url={uri}
+          setUrl={(url: string) => setUri(url)}
+          setMediaInfos={(mediaInfos: {url: string, title: string}) => {setMediaInfos(mediaInfos)
+            console.log("ICICICICICICICICICICICI : " + mediaInfos.title)
+          }}
+          setModalVisible={displayDlModal}
+          setCanGoBack={setCanGoBack}
+          setCanGoForward={setCanGoForward}
         />
         <NavigationBar
           goBack={goBack}

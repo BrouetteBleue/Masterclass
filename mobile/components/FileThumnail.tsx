@@ -1,12 +1,24 @@
 import {Text, View, Pressable, Image} from 'react-native';
 import React, {useState, useEffect} from 'react';
-import * as Thumb from 'expo-video-thumbnails';
 import * as FileSystem from 'expo-file-system';
 import PlayBtn from '../assets/PlayBtn';
 import {getFolderInfo} from '@/functions/Folders';
+import {getThumbnail} from '@/functions/Files';
 
 export default function FileThumbnail({data, onSelect}) {
-  console.log('alaide ???' + data.name);
+  console.log('alaide ???' + data.file_name);
+
+  const loadThumbnail = async (id: number) => {
+    try {
+      const thumb = await getThumbnail(id);
+      thumb
+        ? setThumbnail({uri: thumb})
+        : setThumbnail(require('@/assets/music.png'));
+    } catch (error) {
+      setThumbnail(require('@/assets/music.png'));
+      console.error('Erreur en récupérant la miniature:', error);
+    }
+  };
 
   const [thumbnail, setThumbnail] = useState<{uri: string} | null>(null);
   const handleClick = () => {
@@ -27,31 +39,14 @@ export default function FileThumbnail({data, onSelect}) {
     }
   };
 
-  const fetchThumbnail = async () => {
-    try {
-      let path2 = FileSystem.documentDirectory;
-      if (data.folder_id) {
-        try {
-          const data2 = await getFolderInfo(data.folder_id);
-          path2 = data2.path;
-        } catch (error) {
-          console.error(error);
-          return;
-        }
-      }
-      const thumb = await Thumb.getThumbnailAsync(path2 + data.file_name, {
-        time: 15000,
-      });
-      setThumbnail({uri: thumb.uri});
-    } catch (error) {
-      console.error('Erreur en récupérant la miniature:', error);
-    }
-  };
-
   useEffect(() => {
     switch (data.extension) {
       case 'mp4':
-        fetchThumbnail();
+        loadThumbnail(data.id);
+        // setThumbnail(require('../assets/music.png'));
+        break;
+      case '.mp4':
+        loadThumbnail(data.id);
         break;
       case 'mp3':
         setThumbnail(require('../assets/music.png'));
@@ -59,48 +54,6 @@ export default function FileThumbnail({data, onSelect}) {
       case undefined:
         setThumbnail(require('../assets/folder.png'));
         break;
-      // case "pdf":
-      //   setThumbnail(require('../assets/pdf.png'));
-      //   break;
-      // case "doc":
-      //   setThumbnail(require('../assets/doc.png'));
-      //   break;
-      // case "docx":
-      //   setThumbnail(require('../assets/doc.png'));
-      //   break;
-      // case "xls":
-      //   setThumbnail(require('../assets/xls.png'));
-      //   break;
-      // case "xlsx":
-      //   setThumbnail(require('../assets/xls.png'));
-      //   break;
-      // case "ppt":
-      //   setThumbnail(require('../assets/ppt.png'));
-      //   break;
-      // case "pptx":
-      //   setThumbnail(require('../assets/ppt.png'));
-      //   break;
-      // case "txt":
-      //   setThumbnail(require('../assets/txt.png'));
-      //   break;
-      // case "zip":
-      //   setThumbnail(require('../assets/zip.png'));
-      //   break;
-      // case "rar":
-      //   setThumbnail(require('../assets/zip.png'));
-      //   break;
-      // case "jpg":
-      //   setThumbnail(require('../assets/jpg.png'));
-      //   break;
-      // case "jpeg":
-      //   setThumbnail(require('../assets/jpg.png'));
-      //   break;
-      // case "png":
-      //   setThumbnail(require('../assets/jpg.png'));
-      //   break;
-      // default:
-      //   setThumbnail(require('../assets/file.png'));
-      //   break;
     }
   }, []);
 
@@ -152,7 +105,8 @@ export default function FileThumbnail({data, onSelect}) {
         {data.extension ? (
           <>
             <Text>
-              {data.name.substring(0, 25)}.{data.extension}
+              {data.name}
+              {/* {data.extension} */}
             </Text>
             <Text>{data.date}</Text>
             <Text>{formatSize(data.size)}</Text>
