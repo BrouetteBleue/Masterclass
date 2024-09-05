@@ -3,7 +3,7 @@ import {
   useCallback,
   useContext,
   createContext,
-  useEffect,
+  ReactNode,
 } from 'react';
 
 const NavigationContext = createContext({
@@ -12,17 +12,17 @@ const NavigationContext = createContext({
   folderId: null,
   setCurrentTitle: (title: string) => {},
   setCanGoBack: (canGoBack: boolean) => {},
-  setFolderId: (folderId: number) => {},
+  setFolderId: (folderId: number | null) => {},
 });
 
 export const useNavigationContext = () => {
   return useContext(NavigationContext);
 };
 
-export const NavigationProvider = ({children}) => {
+export const NavigationProvider = ({children}: {children: ReactNode}) => {
   const [currentTitle, setCurrentTitle] = useState('Home');
   const [canGoBack, setCanGoBack] = useState(false);
-  const [folderId, setFolderId] = useState(null);
+  const [folderId, setFolderId] = useState<number | null>(null);
 
   const handleSetCurrentTitle = useCallback((title: string) => {
     setCurrentTitle(title);
@@ -32,7 +32,7 @@ export const NavigationProvider = ({children}) => {
     setCanGoBack(canGoBack);
   }, []);
 
-  const handleSetFolderId = useCallback((folderId: number) => {
+  const handleSetFolderId = useCallback((folderId: number | null) => {
     setFolderId(folderId);
   }, []);
 

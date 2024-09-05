@@ -6,7 +6,7 @@ import {getFolderInfo} from '@/functions/Folders';
 import {getThumbnail} from '@/functions/Files';
 
 export default function FileThumbnail({data, onSelect}) {
-  console.log('alaide ???' + data.file_name);
+  // console.log('alaide ???' + data.file_name);
 
   const loadThumbnail = async (id: number) => {
     try {

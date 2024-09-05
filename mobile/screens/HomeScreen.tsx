@@ -15,6 +15,7 @@ import {useCurrentUrl} from '@/hooks/useCurrentUrl';
 import {useNavigationContext} from '@/hooks/useHeaderContext';
 import {useFocusEffect} from '@react-navigation/native';
 import {fetchFiles, getAll} from '@/functions/Files';
+import {useRefreshContext} from '@/hooks/useRefreshHomeContext';
 
 const Stack = createStackNavigator();
 
@@ -37,6 +38,7 @@ export const FileExplorerStack = () => {
 export const HomeScreen = ({route, navigation}) => {
   const {setCurrentUrl} = useCurrentUrl();
   const {setCurrentTitle, setCanGoBack, setFolderId} = useNavigationContext();
+  const {refresh} = useRefreshContext();
 
   const handleFolderPress = (id: number, subFolderName: string) => {
     setCurrentTitle(subFolderName);
@@ -47,7 +49,7 @@ export const HomeScreen = ({route, navigation}) => {
 
   const handleFilePress = (url: string) => {
     setCurrentUrl(url);
-    console.log("EEEEEEEEEEEEEEEEEEEEE"+url);
+    console.log('EEEEEEEEEEEEEEEEEEEEE' + url);
     // console.log(url);
   };
 
@@ -58,6 +60,12 @@ export const HomeScreen = ({route, navigation}) => {
 
       // determine if back button should be shown
       setCanGoBack(navigation.getState().index > 0);
+
+      if (!route.params?.folder) {
+        setFolderId(null);
+      }
+
+      console.log('current folder : ' + route.params?.folder);
       console.log(
         'FILE SYSTEM DOCUMENT DIRECTORY' + FileSystem.documentDirectory,
       );
@@ -65,7 +73,7 @@ export const HomeScreen = ({route, navigation}) => {
       fetchFiles(route.params?.folder || null, 'all')
         .then(data => {
           data.map(item => {
-            console.log('AAAAAAAAAA' + item.name);
+            // console.log('AAAAAAAAAA' + item.name);
           });
           setData(data);
         })
@@ -74,7 +82,7 @@ export const HomeScreen = ({route, navigation}) => {
         });
 
       console.log(route.params?.folderPath);
-    }, [navigation]),
+    }, [navigation, refresh]),
   );
 
   const [data, setData] = useState([]);
@@ -86,20 +94,14 @@ export const HomeScreen = ({route, navigation}) => {
       const files = await FileSystem.readDirectoryAsync(dirUri);
       console.log('Files in Document Directory:');
       files.forEach((fileName, index) => {
-        console.log(`${index + 1}. ${fileName}`);
+        // console.log(`${index + 1}. ${fileName}`);
       });
-      const test = getAll();
-      // test.then(data => {
-      //   data.map(item => {
-      //     console.log('AAAAAAAAAA' + item.name);
-      // )
 
       console.log('Files in Database:');
       const filesArray = await getAll();
       filesArray.forEach((file, index) => {
-        console.log(`${index + 1} 111111111111111. ${file.name}`);
+        // console.log(`${index + 1} 111111111111111. ${file.name}`);
       });
-
     } catch (error) {
       console.error('Error reading document directory:', error);
     }

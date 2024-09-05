@@ -15,6 +15,7 @@ import WebScreen from '@/screens/WebScreen';
 import PlayerBtn from '@/components/Buttons/PlayerBtn';
 import createFolder from '@/functions/Folders';
 import {useNavigationContext} from '@/hooks/useHeaderContext';
+import {useRefreshContext} from '@/hooks/useRefreshHomeContext';
 
 const screenHeight = Dimensions.get('screen').height;
 
@@ -91,6 +92,8 @@ const MenuOverlay = ({visible, onClose, createFolder}: MenuOverlayProps) => {
 const ModalCreateDirectory = ({onClose}) => {
   const {folderId} = useNavigationContext();
   const [folderName, setFolderName] = useState('');
+  const {triggerRefresh} = useRefreshContext();
+  console.log('id du dossier de création : ' + folderId);
   // autofocus on input
   const inputRef = useRef(null);
   useEffect(() => {
@@ -104,6 +107,7 @@ const ModalCreateDirectory = ({onClose}) => {
     try {
       console.log(folderName);
       await createFolder(folderName.trim(), folderId || null);
+      triggerRefresh();
       // if good close modal
       onClose();
     } catch (error) {
@@ -223,9 +227,28 @@ export const BottomTab = () => {
 };
 
 const BackButton = ({navigation}) => {
+  const {setFolderId} = useNavigationContext();
+
+  const handleGoBack = () => {
+    // search in the first route of the stack (FileExplorer) the current folder id stored when a folder is clicked in state => routes (those are the nested screens in the stack navigator) => params => folder
+    const currentFolderId =
+      navigation.getState().routes[0].state.routes[
+        navigation.getState().routes[0].state.index - 1
+      ].params.folder;
+
+    if (currentFolderId) {
+      setFolderId(currentFolderId || null);
+      console.log('Previous Route Params:', currentFolderId);
+    } else {
+      setFolderId(null); // Si à la racine ou pas de params
+    }
+
+    navigation.goBack();
+  };
+
   return (
     <PlayerBtn
-      onPress={() => navigation.goBack()}
+      onPress={handleGoBack}
       size={30}
       svgPaths={['M11.67 3.87L9.9 2.1L0 12l9.9 9.9l1.77-1.77L3.54 12z']}
       style={{borderRadius: 100, marginLeft: 20}}
