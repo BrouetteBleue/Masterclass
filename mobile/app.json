@@ -1,4 +1,14 @@
 {
   "name": "main",
-  "displayName": "AwesomeProject"
+  "displayName": "AwesomeProject",
+  "expo": {
+    "ios": {
+      "infoPlist": {
+        "UIBackgroundModes": ["audio"]
+      }
+    },
+    "android": {
+      "permissions": ["android.permission.FOREGROUND_SERVICE"]
+    }
+  }
 }

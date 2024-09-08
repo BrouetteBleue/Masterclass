@@ -26,17 +26,11 @@ export const DownloadModal = ({
 }: DLModal) => {
   //   const [modalVisible, setModalVisible] = useState(false);
   //   const [directoryModalVisible, setDirectoryModalVisible] = useState(false);
-  const [folders, setFolders] = useState<Folder[]>([]);
+  const [folders, setFolders] = useState<FolderType[]>([]);
   // const [mediaInfos, setMediaInfos] = useState({url: '', title: ''});
-  const [isMessageProcessing, setIsMessageProcessing] = useState(false);
+  // const [isMessageProcessing, setIsMessageProcessing] = useState(false);
   const windowWidth = Dimensions.get('window').width;
-  const windowHeight = Dimensions.get('window').height - 90;
-  const [currentFolder, setCurrentFolder] = useState<Folder>({
-    id: null,
-    name: null,
-    parentId: null,
-    path: null,
-  });
+  const [currentFolder, setCurrentFolder] = useState<FolderType | null>(null);
   const [finalTitle, setFinalTitle] = useState(mediaInfos.title);
 
   const loadFolders = async (folderId: number | null) => {
@@ -54,41 +48,38 @@ export const DownloadModal = ({
       parentId: folderInfo.parent_id,
       name: folderInfo.name,
       path: folderInfo.path,
+      date: folderInfo.date,
     });
     await loadFolders(folderId);
   };
 
   const handleBackClick = async () => {
-    if (currentFolder.parentId !== null) {
+    if (currentFolder && currentFolder.parentId !== null) {
       const parentFolderInfo = await getFolderInfo(currentFolder.parentId);
       setCurrentFolder({
         id: parentFolderInfo.id,
         parentId: parentFolderInfo.parent_id,
         name: parentFolderInfo.name,
         path: parentFolderInfo.path,
+        date: parentFolderInfo.date,
       });
       await loadFolders(parentFolderInfo.id);
     } else {
-      setCurrentFolder({
-        id: null,
-        parentId: null,
-        name: 'Racine',
-        path: FileSystem.documentDirectory,
-      });
+      setCurrentFolder(null);
       await loadFolders(null);
     }
   };
 
   useEffect(() => {
     if (directoryModalVisible) {
-      loadFolders(currentFolder.id);
+      currentFolder ? loadFolders(currentFolder.id) : loadFolders(null);
     }
-  }, [directoryModalVisible, currentFolder.id]);
+  }, [directoryModalVisible, currentFolder]);
 
   const closeWebViewTransaction = () => {
     setDirectoryModalVisible(false);
     setModalVisible(false);
-    setIsMessageProcessing(false);
+    // setIsMessageProcessing(false);
   };
 
   const getMediaTitle = async (url: string) => {
@@ -132,7 +123,10 @@ export const DownloadModal = ({
       );
 
       const cleanedTitle = finalTitle.replace(/[^a-zA-Z0-9]/g, '');
-      let directory = currentFolder.path || FileSystem.documentDirectory;
+
+      let directory = currentFolder
+        ? currentFolder.path
+        : FileSystem.documentDirectory;
 
       const isAudio =
         url.includes('soundcloud') ||
@@ -178,7 +172,12 @@ export const DownloadModal = ({
         console.error('Erreur en générant la miniature:', error);
       }
 
-      await insertFileInDatabase(downloadRes.uri, cleanedTitle, thumbnailPath, extension);
+      await insertFileInDatabase(
+        downloadRes.uri,
+        cleanedTitle,
+        thumbnailPath,
+        extension,
+      );
 
       closeWebViewTransaction();
     } catch (error) {
@@ -198,10 +197,10 @@ export const DownloadModal = ({
 
       if (fileInfo.exists && !fileInfo.isDirectory) {
         const date = new Date().toISOString().split('T')[0];
-        const data: File = {
+        const data: NewFile = {
           name: cleanedTitle + '.' + extension,
           file_name: cleanedTitle + '.' + extension,
-          folder_id: currentFolder.id || null,
+          folder_id: currentFolder ? currentFolder.id : null,
           thumbnail: thumbnailPath,
           date: date,
           duration: 0, // Ajoutée après la conversion si c'est un fichier audio
@@ -287,7 +286,7 @@ export const DownloadModal = ({
             title="Fermer"
             onPress={() => {
               setModalVisible(false);
-              setIsMessageProcessing(false);
+              // setIsMessageProcessing(false);
             }}
           />
         </View>
@@ -361,9 +360,7 @@ export const DownloadModal = ({
                     style={{borderRadius: 100, marginLeft: 20}}
                     fill="#2F7CF6"
                   />
-                  <Text>
-                    {currentFolder.id ? currentFolder.name : 'Racine'}
-                  </Text>
+                  <Text>{currentFolder ? currentFolder.name : 'Racine'}</Text>
                 </View>
                 {folders.map(item => {
                   return (

@@ -1,5 +1,5 @@
 // WrapperComponent to display the media player over all the screens
-import React from 'react';
+import React, {useState, useEffect} from 'react';
 import {SafeAreaView} from 'react-native';
 import BottomTab from '@/components/BottomTab';
 import MediaPlayer from '@/components/MediaPlayer';
@@ -8,7 +8,18 @@ import {NavigationProvider} from '@/hooks/useHeaderContext';
 import {RefreshProvider} from '@/hooks/useRefreshHomeContext';
 
 const WrapperComponent = () => {
-  const {currentUrl, setCurrentUrl} = useCurrentUrl();
+  const {currentUrl, isAudio, setCurrentUrl} = useCurrentUrl();
+  const [readyToRender, setReadyToRender] = useState(false);
+
+  // the render effect before isAudio is set to a value, so we need to wait for it to render the MediaPlayer
+  // else it wont detect is it an audio or video file
+  useEffect(() => {
+    if (currentUrl !== null && typeof isAudio === 'boolean') {
+      setReadyToRender(true);
+    } else {
+      setReadyToRender(false);
+    }
+  }, [currentUrl, isAudio]);
 
   return (
     <>
@@ -19,8 +30,12 @@ const WrapperComponent = () => {
       </NavigationProvider>
       {/* Ajouter marginTop: 50 si on est sur iphone */}
       <SafeAreaView style={{flex: 1, position: 'absolute', top: 0, left: 0}}>
-        {currentUrl && (
-          <MediaPlayer uri={currentUrl} onClose={() => setCurrentUrl(null)} />
+        {readyToRender && currentUrl && (
+          <MediaPlayer
+            uri={currentUrl}
+            isAudio={isAudio}
+            onClose={() => setCurrentUrl(null, false)}
+          />
         )}
       </SafeAreaView>
     </>

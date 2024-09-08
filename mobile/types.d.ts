@@ -1,12 +1,13 @@
 declare global {
-  type Folder = {
+  type FolderType = {
     id: number;
-    name: string | null;
+    name: string;
     parentId: number | null;
-    path: string | null;
+    date: string;
+    path: string;
   };
-  export interface File {
-    id?: number | null;
+  type FileType = {
+    id: number;
     name: string;
     file_name: string;
     folder_id: number | null;
@@ -14,8 +15,19 @@ declare global {
     date: string;
     duration: number;
     size: number;
-    extension: string | undefined;
-  }
+    extension: string;
+  };
+
+  type NewFile = {
+    name: string;
+    file_name: string;
+    folder_id: number | null;
+    thumbnail: string | null;
+    date: string;
+    duration: number;
+    size: number;
+    extension: string;
+  };
 
   type Window = {
     id: number;

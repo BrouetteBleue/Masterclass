@@ -13,6 +13,11 @@ import {
 import {insertWindow} from '@/functions/Windows';
 import {getWindows} from '@/functions/Windows';
 
+interface windowItemProps {
+  item: Window;
+  index: number;
+}
+
 export const NavigationBar = ({
   goBack,
   goForward,
@@ -63,7 +68,7 @@ export const NavigationBar = ({
     setShowWindowsModal(true);
   };
 
-  const renderWindowItem = ({item, index}) => (
+  const renderWindowItem = ({item, index}: windowItemProps) => (
     <TouchableOpacity
       style={styles.windowItem}
       onPress={() => selectWindow(index)}>

@@ -4,8 +4,14 @@ import * as FileSystem from 'expo-file-system';
 import PlayBtn from '../assets/PlayBtn';
 import {getFolderInfo} from '@/functions/Folders';
 import {getThumbnail} from '@/functions/Files';
+import {isFile} from '@/utils/utils';
 
-export default function FileThumbnail({data, onSelect}) {
+interface FileThumbnailProps {
+  data: FileType | FolderType;
+  onSelect: (param: string | {id: number; name: string}) => void;
+}
+
+export default function FileThumbnail({data, onSelect}: FileThumbnailProps) {
   // console.log('alaide ???' + data.file_name);
 
   const loadThumbnail = async (id: number) => {
@@ -22,7 +28,7 @@ export default function FileThumbnail({data, onSelect}) {
 
   const [thumbnail, setThumbnail] = useState<{uri: string} | null>(null);
   const handleClick = () => {
-    if (data.extension) {
+    if (isFile(data)) {
       let path: string;
       if (data.folder_id) {
         getFolderInfo(data.folder_id).then(data2 => {
@@ -35,25 +41,28 @@ export default function FileThumbnail({data, onSelect}) {
       }
     } else {
       // if its a folder
-      onSelect(data.id, data.name);
+      onSelect({id: data.id, name: data.name});
     }
   };
 
   useEffect(() => {
-    switch (data.extension) {
-      case 'mp4':
-        loadThumbnail(data.id);
-        // setThumbnail(require('../assets/music.png'));
-        break;
-      case '.mp4':
-        loadThumbnail(data.id);
-        break;
-      case 'mp3':
-        setThumbnail(require('../assets/music.png'));
-        break;
-      case undefined:
-        setThumbnail(require('../assets/folder.png'));
-        break;
+    if ('extension' in data) {
+      // C'est un fichier, on peut utiliser l'extension
+      switch (data.extension) {
+        case 'mp4':
+        case '.mp4':
+          loadThumbnail(data.id);
+          break;
+        case 'mp3':
+          setThumbnail(require('@/assets/music.png'));
+          break;
+        default:
+          setThumbnail(null); // Pas de miniature spécifique
+          break;
+      }
+    } else {
+      // C'est un dossier, on définit une miniature de dossier par défaut
+      setThumbnail(require('@/assets/folder.png'));
     }
   }, []);
 
@@ -88,7 +97,7 @@ export default function FileThumbnail({data, onSelect}) {
         {thumbnail && (
           <>
             <Image source={thumbnail} style={{width: 100, height: 70}} />
-            {data.extension && (
+            {isFile(data) && (
               <View
                 style={{
                   position: 'absolute',
@@ -102,11 +111,11 @@ export default function FileThumbnail({data, onSelect}) {
           </>
         )}
 
-        {data.extension ? (
+        {isFile(data) ? (
           <>
             <Text>
-              {data.name}
-              {/* {data.extension} */}
+              {data.name.substring(0, 25)}
+              {data.extension}
             </Text>
             <Text>{data.date}</Text>
             <Text>{formatSize(data.size)}</Text>

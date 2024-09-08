@@ -1,28 +1,41 @@
 import {View, Animated, PanResponder, Dimensions} from 'react-native';
 import React, {useState, useEffect, useRef} from 'react';
 // import Video, {VideoRef} from 'react-native-video';
-import {Video, Audio, ResizeMode} from 'expo-av';
+import {
+  Video,
+  Audio,
+  InterruptionModeAndroid,
+  InterruptionModeIOS,
+  ResizeMode,
+} from 'expo-av';
 import {EventRegister} from 'react-native-event-listeners';
 import MediaPlayerControl, {LoopState} from '@/components/MediaPlayerControl';
 
 interface MediaPlayerProps {
   uri: string;
+  isAudio: boolean;
   onClose: () => void;
 }
 
-export default function MediaPlayer({uri, onClose}: MediaPlayerProps) {
+export default function MediaPlayer({uri, isAudio, onClose}: MediaPlayerProps) {
   const [mediaFiles, setMediaFiles] = useState([]);
   const [sound, setSound] = useState(null);
   const [data, setData] = useState([]);
-  const videoRef = useRef(null);
+  const videoRef = useRef<Video>(null);
+  const soundRef = useRef<Audio.Sound | null>(null);
   const [isPlaying, setIsPlaying] = useState(true);
   const [isMediaControlVisible, setIsMediaControlVisible] = useState(true);
   const [timerId, setTimerId] = useState(null);
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [loopState, setLoopState] = useState<LoopState>(LoopState.NoLoop);
+  const [templateLoaded, setTemplateLoaded] = useState(false);
 
   const [isAtBottom, setIsAtBottom] = useState(false); // flag for the rest of the app
+
+  useEffect(() => {
+    console.log('isAudio in MediaPlayer:', isAudio);
+  }, [isAudio]);
 
   // Animation vars
   const windowWidth = Dimensions.get('window').width;
@@ -337,10 +350,65 @@ export default function MediaPlayer({uri, onClose}: MediaPlayerProps) {
     }),
   ).current;
 
+  useEffect(() => {
+    const configureAudio = async () => {
+      try {
+        await Audio.setAudioModeAsync({
+          allowsRecordingIOS: false,
+          staysActiveInBackground: true,
+          interruptionModeIOS: InterruptionModeIOS.DoNotMix,
+          playsInSilentModeIOS: true,
+          shouldDuckAndroid: true,
+          interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
+          playThroughEarpieceAndroid: false,
+        });
+      } catch (error) {
+        console.error('Erreur lors de la configuration audio:', error);
+      }
+    };
+
+    configureAudio();
+
+    return () => {
+      stopAudio(); // Assure l'arrêt de l'audio en cas de démantèlement du composant
+    };
+  }, []);
+
+  const handleVideoReady = () => {
+    setTemplateLoaded(true);
+    console.log('templateLoaded', templateLoaded);
+    videoRef.current?.playAsync(); // Force la lecture une fois chargée
+  };
+
+  const playAudio = async () => {
+    if (soundRef.current) {
+      await soundRef.current.unloadAsync();
+    }
+
+    const {sound} = await Audio.Sound.createAsync({uri});
+    soundRef.current = sound;
+
+    await sound.playAsync();
+  };
+
+  const stopAudio = async () => {
+    if (soundRef.current) {
+      await soundRef.current.stopAsync();
+      await soundRef.current.unloadAsync();
+      soundRef.current = null;
+    }
+  };
+
   // reset animation values when a new video is selected
   useEffect(() => {
     console.log('url', uri);
+    console.log('isAudio', isAudio);
+    if (isAudio) {
+      playAudio();
+    }
+
     if (uri !== null) {
+      setIsPlaying(true);
       panX.setValue(0);
       panY.setValue(0);
       boxHeight.setValue(windowHeight);
@@ -356,11 +424,16 @@ export default function MediaPlayer({uri, onClose}: MediaPlayerProps) {
       };
       setIsAtBottom(false);
     }
+    return () => {
+      stopAudio();
+    };
   }, [uri]);
 
   const close = () => {
     console.log('close');
-
+    stopAudio();
+    setIsPlaying(false);
+    onClose();
     EventRegister.emit('closeMediaPlayer', true);
   };
 
@@ -374,18 +447,42 @@ export default function MediaPlayer({uri, onClose}: MediaPlayerProps) {
 
   const handlePlay = async () => {
     setIsPlaying(!isPlaying);
+    if (isPlaying) {
+      // Si le son joue déjà, on met en pause
+      if (soundRef.current) {
+        await soundRef.current.pauseAsync();
+      }
+    } else {
+      // Si le son est en pause, on relance la lecture
+      if (soundRef.current) {
+        await soundRef.current.playAsync();
+      }
+    }
   };
 
   const handleSkipBackward = async () => {
-    console.log('skip');
+    if (soundRef.current) {
+      const status = await soundRef.current.getStatusAsync();
+      if (status.positionMillis) {
+        await soundRef.current.setPositionAsync(Math.max(0, status.positionMillis - 10000)); // Recul de 10 secondes
+      }
+    }
   };
 
   const handleSkipForward = async () => {
-    console.log('skip');
+    if (soundRef.current) {
+      const status = await soundRef.current.getStatusAsync();
+      if (status.positionMillis) {
+        await soundRef.current.setPositionAsync(status.positionMillis + 10000); // Avance de 10 secondes
+      }
+    }
   };
 
   const handleMute = async () => {
     setIsMuted(!isMuted);
+    if (soundRef.current) {
+      await soundRef.current.setIsMutedAsync(!isMuted);
+    }
   };
 
   const handleLoop = async () => {
@@ -437,23 +534,45 @@ export default function MediaPlayer({uri, onClose}: MediaPlayerProps) {
       <View
         {...panResponder.panHandlers}
         style={{width: '100%', height: '29%', minHeight: 100, zIndex: 1}}>
-        <Video
-          ref={videoRef}
-          source={{uri: uri}}
-          rate={1.0}
-          volume={1.0}
-          isMuted={isMuted}
-          resizeMode={videoResizeMode}
-          shouldPlay={isPlaying}
-          isLooping
-          style={{
-            width: '100%',
-            height: '100%',
-            minHeight: 100,
-            backgroundColor: 'black',
-          }}
-          pointerEvents="none"
-        />
+        {isAudio ? (
+          <Video
+            ref={videoRef}
+            source={require('@/assets/template.mp4')}
+            rate={1.0}
+            volume={1.0}
+            isMuted={true}
+            resizeMode={videoResizeMode}
+            onLoad={handleVideoReady}
+            shouldPlay={isPlaying}
+            isLooping
+            style={{
+              width: '100%',
+              height: '100%',
+              minHeight: 100,
+              backgroundColor: 'black',
+            }}
+            pointerEvents="none"
+          />
+        ) : (
+          <Video
+            ref={videoRef}
+            source={{uri: uri}}
+            rate={1.0}
+            volume={1.0}
+            isMuted={isMuted}
+            resizeMode={videoResizeMode}
+            shouldPlay={isPlaying}
+            isLooping
+            style={{
+              width: '100%',
+              height: '100%',
+              minHeight: 100,
+              backgroundColor: 'black',
+            }}
+            pointerEvents="none"
+          />
+        )}
+
         {!isBottom.current && (
           <MediaPlayerControl
             isMediaControlVisible={isMediaControlVisible}

@@ -3,7 +3,7 @@ import {db} from '@/functions/Main';
 export function fetchFiles(
   folderId: number | null,
   type: 'all' | 'folders' | 'files' = 'all',
-): Promise<any[]> {
+): Promise<(FileType | FolderType)[]> {
   return new Promise((resolve, reject) => {
     let filesQuery = '';
     let foldersQuery = '';
@@ -25,9 +25,9 @@ export function fetchFiles(
           foldersQuery,
           queryParams,
           (_, foldersResult) => {
-            const foldersArray: any[] = [];
+            const foldersArray: FolderType[] = [];
             for (let i = 0; i < foldersResult.rows.length; i++) {
-              foldersArray.push(foldersResult.rows.item(i));
+              foldersArray.push(foldersResult.rows.item(i) as FolderType);
             }
 
             if (type === 'folders') {
@@ -37,11 +37,13 @@ export function fetchFiles(
                 filesQuery,
                 queryParams,
                 (_, filesResult) => {
-                  const filesArray = [];
+                  const filesArray: FileType[] = [];
                   for (let i = 0; i < filesResult.rows.length; i++) {
-                    filesArray.push(filesResult.rows.item(i));
+                    filesArray.push(filesResult.rows.item(i) as FileType);
                   }
-                  const combinedResults = foldersArray.concat(filesArray);
+                  const combinedResults = (
+                    foldersArray as (FolderType | FileType)[]
+                  ).concat(filesArray);
                   resolve(combinedResults);
                 },
                 (_, error) => {
@@ -61,9 +63,9 @@ export function fetchFiles(
           filesQuery,
           queryParams,
           (_, filesResult) => {
-            const filesArray = [];
+            const filesArray: FileType[] = [];
             for (let i = 0; i < filesResult.rows.length; i++) {
-              filesArray.push(filesResult.rows.item(i));
+              filesArray.push(filesResult.rows.item(i) as FileType);
             }
             resolve(filesArray);
           },
@@ -77,7 +79,7 @@ export function fetchFiles(
   });
 }
 
-export function getAll() {
+export function getAll(): Promise<FileType[]> {
   console.log('GET ALL');
   return new Promise((resolve, reject) => {
     db.transaction(tx => {
@@ -102,7 +104,7 @@ export function getAll() {
 }
 
 // insert file into database
-export function insertFile(data: File): Promise<void> {
+export function insertFile(data: NewFile): Promise<void> {
   return new Promise((resolve, reject) => {
     db.transaction(tx => {
       tx.executeSql(
@@ -130,7 +132,7 @@ export function insertFile(data: File): Promise<void> {
 }
 
 // update file in database
-export function updateFile(data: File): Promise<void> {
+export function updateFile(data: FileType): Promise<void> {
   return new Promise((resolve, reject) => {
     db.transaction(tx => {
       tx.executeSql(
