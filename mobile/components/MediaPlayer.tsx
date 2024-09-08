@@ -1,15 +1,17 @@
 import {View, Animated, PanResponder, Dimensions} from 'react-native';
 import React, {useState, useEffect, useRef} from 'react';
 // import Video, {VideoRef} from 'react-native-video';
-import {
-  Video,
-  Audio,
-  InterruptionModeAndroid,
-  InterruptionModeIOS,
-  ResizeMode,
-} from 'expo-av';
+import {Video, ResizeMode} from 'expo-av';
 import {EventRegister} from 'react-native-event-listeners';
 import MediaPlayerControl, {LoopState} from '@/components/MediaPlayerControl';
+import TrackPlayer, {
+  Capability,
+  State,
+  Event,
+  usePlaybackState,
+  AppKilledPlaybackBehavior,
+  useTrackPlayerEvents,
+} from 'react-native-track-player';
 
 interface MediaPlayerProps {
   uri: string;
@@ -23,19 +25,14 @@ export default function MediaPlayer({uri, isAudio, onClose}: MediaPlayerProps) {
   const [data, setData] = useState([]);
   const videoRef = useRef<Video>(null);
   const soundRef = useRef<Audio.Sound | null>(null);
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(false);
   const [isMediaControlVisible, setIsMediaControlVisible] = useState(true);
   const [timerId, setTimerId] = useState(null);
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [loopState, setLoopState] = useState<LoopState>(LoopState.NoLoop);
   const [templateLoaded, setTemplateLoaded] = useState(false);
-
   const [isAtBottom, setIsAtBottom] = useState(false); // flag for the rest of the app
-
-  useEffect(() => {
-    console.log('isAudio in MediaPlayer:', isAudio);
-  }, [isAudio]);
 
   // Animation vars
   const windowWidth = Dimensions.get('window').width;
@@ -349,66 +346,65 @@ export default function MediaPlayer({uri, isAudio, onClose}: MediaPlayerProps) {
       },
     }),
   ).current;
+  const test = usePlaybackState();
 
   useEffect(() => {
-    const configureAudio = async () => {
-      try {
-        await Audio.setAudioModeAsync({
-          allowsRecordingIOS: false,
-          staysActiveInBackground: true,
-          interruptionModeIOS: InterruptionModeIOS.DoNotMix,
-          playsInSilentModeIOS: true,
-          shouldDuckAndroid: true,
-          interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
-          playThroughEarpieceAndroid: false,
-        });
-      } catch (error) {
-        console.error('Erreur lors de la configuration audio:', error);
-      }
-    };
+    // start the video only when the audio is ready
+    if (test.state === State.Ready) {
+      setIsPlaying(true);
+    }
+  }, [test]);
 
-    configureAudio();
-
-    return () => {
-      stopAudio(); // Assure l'arrêt de l'audio en cas de démantèlement du composant
-    };
-  }, []);
-
-  const handleVideoReady = () => {
-    setTemplateLoaded(true);
-    console.log('templateLoaded', templateLoaded);
-    videoRef.current?.playAsync(); // Force la lecture une fois chargée
+  // TODO : Get file data to display in phone UI the data of the file
+  const playMedia = async (url: string) => {
+    await TrackPlayer.reset();
+    await TrackPlayer.add({
+      id: 'trackId',
+      url: url,
+      title: 'Media Audio',
+      artist: 'Unknown',
+    });
+    await TrackPlayer.play();
   };
 
   const playAudio = async () => {
-    if (soundRef.current) {
-      await soundRef.current.unloadAsync();
-    }
+    await TrackPlayer.play();
+    setIsPlaying(true);
+  };
 
-    const {sound} = await Audio.Sound.createAsync({uri});
-    soundRef.current = sound;
-
-    await sound.playAsync();
+  const pauseAudio = async () => {
+    await TrackPlayer.pause();
+    setIsPlaying(false);
   };
 
   const stopAudio = async () => {
-    if (soundRef.current) {
-      await soundRef.current.stopAsync();
-      await soundRef.current.unloadAsync();
-      soundRef.current = null;
-    }
+    await TrackPlayer.stop();
+    setIsPlaying(false);
   };
+
+  useTrackPlayerEvents(
+    [Event.RemotePlay, Event.RemotePause, Event.RemoteStop, Event.RemoteSeek],
+    async event => {
+      if (event.type === Event.RemotePlay) {
+        playAudio();
+      } else if (event.type === Event.RemotePause) {
+        pauseAudio();
+      } else if (event.type === Event.RemoteStop) {
+        stopAudio();
+      } else if (event.type === Event.RemoteSeek) {
+        await TrackPlayer.seekTo(event.position);
+      }
+    },
+  );
 
   // reset animation values when a new video is selected
   useEffect(() => {
     console.log('url', uri);
     console.log('isAudio', isAudio);
-    if (isAudio) {
-      playAudio();
-    }
 
     if (uri !== null) {
-      setIsPlaying(true);
+      playMedia(uri); // Le TrackPlayer joue toujours l'audio
+
       panX.setValue(0);
       panY.setValue(0);
       boxHeight.setValue(windowHeight);
@@ -424,9 +420,11 @@ export default function MediaPlayer({uri, isAudio, onClose}: MediaPlayerProps) {
       };
       setIsAtBottom(false);
     }
-    return () => {
-      stopAudio();
-    };
+    // return () => {
+    //   if (isAudio) {
+    //     stopAudio();
+    //   }
+    // };
   }, [uri]);
 
   const close = () => {
@@ -446,43 +444,25 @@ export default function MediaPlayer({uri, isAudio, onClose}: MediaPlayerProps) {
   };
 
   const handlePlay = async () => {
-    setIsPlaying(!isPlaying);
     if (isPlaying) {
-      // Si le son joue déjà, on met en pause
-      if (soundRef.current) {
-        await soundRef.current.pauseAsync();
-      }
+      await pauseAudio();
     } else {
-      // Si le son est en pause, on relance la lecture
-      if (soundRef.current) {
-        await soundRef.current.playAsync();
-      }
+      await TrackPlayer.play();
+      setIsPlaying(true);
     }
   };
 
   const handleSkipBackward = async () => {
-    if (soundRef.current) {
-      const status = await soundRef.current.getStatusAsync();
-      if (status.positionMillis) {
-        await soundRef.current.setPositionAsync(Math.max(0, status.positionMillis - 10000)); // Recul de 10 secondes
-      }
-    }
+    console.log('skip');
   };
 
   const handleSkipForward = async () => {
-    if (soundRef.current) {
-      const status = await soundRef.current.getStatusAsync();
-      if (status.positionMillis) {
-        await soundRef.current.setPositionAsync(status.positionMillis + 10000); // Avance de 10 secondes
-      }
-    }
+    console.log('skip');
   };
 
   const handleMute = async () => {
     setIsMuted(!isMuted);
-    if (soundRef.current) {
-      await soundRef.current.setIsMutedAsync(!isMuted);
-    }
+    TrackPlayer.setVolume(isMuted ? 1 : 0);
   };
 
   const handleLoop = async () => {
@@ -542,7 +522,6 @@ export default function MediaPlayer({uri, isAudio, onClose}: MediaPlayerProps) {
             volume={1.0}
             isMuted={true}
             resizeMode={videoResizeMode}
-            onLoad={handleVideoReady}
             shouldPlay={isPlaying}
             isLooping
             style={{
@@ -559,7 +538,7 @@ export default function MediaPlayer({uri, isAudio, onClose}: MediaPlayerProps) {
             source={{uri: uri}}
             rate={1.0}
             volume={1.0}
-            isMuted={isMuted}
+            isMuted={true}
             resizeMode={videoResizeMode}
             shouldPlay={isPlaying}
             isLooping

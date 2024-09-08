@@ -8,6 +8,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {createDatabase} from '@/functions/Main';
 import {CurrentUrlProvider} from '@/hooks/useCurrentUrl';
 import Constants from 'expo-constants';
+import TrackPlayer, {
+  Capability,
+  AppKilledPlaybackBehavior,
+} from 'react-native-track-player';
 
 export default function App() {
   console.log('ICI' + Constants.systemFonts);
@@ -36,6 +40,26 @@ export default function App() {
   };
 
   useEffect(() => {
+    const initializePlayer = async () => {
+      await TrackPlayer.setupPlayer();
+      await TrackPlayer.updateOptions({
+        android: {
+          appKilledPlaybackBehavior:
+            AppKilledPlaybackBehavior.StopPlaybackAndRemoveNotification,
+        },
+        capabilities: [
+          Capability.Play,
+          Capability.Pause,
+          Capability.SkipToNext,
+          Capability.SkipToPrevious,
+          Capability.Stop,
+        ],
+        compactCapabilities: [Capability.Play, Capability.Pause],
+      });
+      TrackPlayer.setVolume(1);
+    };
+
+    initializePlayer();
     checkFirstLaunch();
   }, []);
 

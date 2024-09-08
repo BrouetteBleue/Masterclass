@@ -24,16 +24,12 @@ export const CurrentUrlProvider = ({children}) => {
 
   const handleSetCurrentUrl = useCallback(
     (url: string | null, isAudio: boolean) => {
-      console.log("Setting URL:", url, "isAudio:", isAudio);
+      // console.log("Setting URL:", url, "isAudio:", isAudio);
       setCurrentUrl(url);
       setIsAudio(isAudio);
     },
     [],
   );
-
-  useEffect(() => {
-    console.log('isAudio changed:', isAudio);
-  }, [isAudio]);
 
   return (
     <CurrentUrlContext.Provider
