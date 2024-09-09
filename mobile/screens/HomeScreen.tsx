@@ -114,17 +114,6 @@ export const HomeScreen = ({route, navigation}) => {
 
   useEffect(() => {
     logFiles();
-
-    // LISTENER
-    const listener = EventRegister.addEventListener('closeMediaPlayer', () => {
-      setCurrentUrl(null, false);
-    });
-
-    return () => {
-      if (typeof listener === 'string') {
-        EventRegister.removeEventListener(listener);
-      }
-    };
   }, []);
 
   const styles = StyleSheet.create({

@@ -6,6 +6,7 @@ import MediaPlayer from '@/components/MediaPlayer';
 import {useCurrentUrl} from '@/hooks/useCurrentUrl';
 import {NavigationProvider} from '@/hooks/useHeaderContext';
 import {RefreshProvider} from '@/hooks/useRefreshHomeContext';
+import {EventRegister} from 'react-native-event-listeners';
 
 const WrapperComponent = () => {
   const {currentUrl, isAudio, setCurrentUrl} = useCurrentUrl();
@@ -21,6 +22,17 @@ const WrapperComponent = () => {
     }
   }, [currentUrl, isAudio]);
 
+  useEffect(() => {
+    // LISTENER
+    const listener = () => {
+      EventRegister.addEventListener('closeMediaPlayer', () => {
+        console.log('WrapperComponent: closeMediaPlayer');
+        setCurrentUrl(null, false);
+      });
+    };
+    listener();
+  }, []);
+
   return (
     <>
       <NavigationProvider>
@@ -31,11 +43,7 @@ const WrapperComponent = () => {
       {/* Ajouter marginTop: 50 si on est sur iphone */}
       <SafeAreaView style={{flex: 1, position: 'absolute', top: 0, left: 0}}>
         {readyToRender && currentUrl && (
-          <MediaPlayer
-            uri={currentUrl}
-            isAudio={isAudio}
-            onClose={() => setCurrentUrl(null, false)}
-          />
+          <MediaPlayer uri={currentUrl} isAudio={isAudio} />
         )}
       </SafeAreaView>
     </>
