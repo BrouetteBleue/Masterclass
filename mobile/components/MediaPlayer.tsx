@@ -1,24 +1,26 @@
-import {View, Animated, Text} from 'react-native';
+import {View, Animated, Text, ScrollView} from 'react-native';
 import React, {useState, useEffect, useRef} from 'react';
 import {Video, ResizeMode} from 'expo-av';
 import MediaPlayerControl from '@/components/MediaPlayerControl';
 import {useMediaPlayer} from '@/hooks/useMediaPlayer';
 import {usePanResponder} from '@/hooks/usePanResponder';
+import {useCurrentUrl} from '@/hooks/useCurrentUrlContext';
 
 interface MediaPlayerProps {
   uri: string;
+  id: number;
   isAudio: boolean;
 }
 
-export default function MediaPlayer({uri, isAudio}: MediaPlayerProps) {
+export default function MediaPlayer({uri, id, isAudio}: MediaPlayerProps) {
   const [mediaFiles, setMediaFiles] = useState([]);
-  const [data, setData] = useState([]);
+  // const [data, setData] = useState([]);
   const videoRef = useRef<Video>(null);
   const [isMediaControlVisible, setIsMediaControlVisible] = useState(true);
   const [timerId, setTimerId] = useState<any>(null);
   const [isFullScreen, setIsFullScreen] = useState(false);
-  // const [loopState, setLoopState] = useState<LoopState>(LoopState.NoLoop);
-  // const [isAtBottom, setIsAtBottom] = useState(false); // flag for the rest of the app
+  const {data} = useCurrentUrl();
+  const [cleanedData, setCleanedData] = useState<FileType[]>([]);
   const {
     isPlaying,
     isMuted,
@@ -54,6 +56,11 @@ export default function MediaPlayer({uri, isAudio}: MediaPlayerProps) {
   useEffect(() => {
     console.log('url', uri);
     console.log('isAudio', isAudio);
+    if (data) {
+      setCleanedData(
+        data.filter((item: any) => item.extension !== undefined) as FileType[],
+      );
+    }
 
     if (uri !== null) {
       playMedia();
@@ -92,10 +99,9 @@ export default function MediaPlayer({uri, isAudio}: MediaPlayerProps) {
 
   return (
     <Animated.View
-      {...panResponder.current.panHandlers}
       style={{
-        width: boxWidth,
-        height: boxHeight,
+        width: 411,
+        // height: boxHeight,
         transform: [{translateX: panX}, {translateY: panY}],
         position: 'absolute',
         opacity: opacity,
@@ -103,9 +109,16 @@ export default function MediaPlayer({uri, isAudio}: MediaPlayerProps) {
         justifyContent: 'flex-start',
         alignItems: 'flex-start',
       }}>
-      <View
+      <Animated.View
         {...panResponder.current.panHandlers}
-        style={{width: '100%', height: '29%', minHeight: 100, zIndex: 1}}>
+        style={{
+          width: boxWidth,
+          height: boxHeight,
+          minHeight: 90,
+          // maxWidth: boxWidth,
+          maxHeight: 232,
+          zIndex: 1,
+        }}>
         <Video
           ref={videoRef}
           source={isAudio ? require('@/assets/template.mp4') : {uri: uri}}
@@ -116,10 +129,11 @@ export default function MediaPlayer({uri, isAudio}: MediaPlayerProps) {
           shouldPlay={isPlaying}
           isLooping
           style={{
-            width: '100%',
+            // width: '100%',
             height: '100%',
-            minHeight: 100,
+            minHeight: 90,
             backgroundColor: 'black',
+            aspectRatio: 16 / 9,
           }}
           pointerEvents="none"
         />
@@ -140,19 +154,19 @@ export default function MediaPlayer({uri, isAudio}: MediaPlayerProps) {
             isFullScreen={isFullScreen}
           />
         )}
-      </View>
+      </Animated.View>
       {!isAtBottom && (
         <Animated.View
           style={{
             width: '100%',
-            height: '71%',
+            // height: '71%',
             backgroundColor: 'red',
             opacity: listOpacity,
           }}>
           <View
             style={{
               width: '100%',
-              height: '20%',
+              height: 100,
               backgroundColor: 'green',
               maxHeight: '20%',
             }}>
@@ -161,30 +175,29 @@ export default function MediaPlayer({uri, isAudio}: MediaPlayerProps) {
             <Text>et un bouton shuffle </Text>
             <Text>Il faut retaffer l'animation je veux crever</Text>
           </View>
-          <View
-            style={{
-              width: '100%',
-              height: '20%',
-              backgroundColor: 'brown',
-              maxHeight: '20%',
-            }}
-          />
-          <View
-            style={{
-              width: '100%',
-              height: '20%',
-              backgroundColor: 'yellow',
-              maxHeight: '20%',
-            }}
-          />
-          <View
-            style={{
-              width: '100%',
-              height: '20%',
-              backgroundColor: 'pink',
-              maxHeight: '20%',
-            }}
-          />
+          <ScrollView style={{height: 2000}}>
+            {cleanedData.map((item: FileType) => {
+              const key = `file-${item.id}`;
+              return (
+                <React.Fragment key={key}>
+                  <View
+                    style={{
+                      width: '100%',
+                      height: 100,
+                      backgroundColor: 'darkblue',
+                      maxHeight: '20%',
+                    }}>
+                    <Text style={{color: 'white'}}>
+                      Le nom du fichier {item.name}
+                    </Text>
+                    <Text>Le nombre d'élément dans le dossier </Text>
+                    <Text>et un bouton shuffle </Text>
+                    <Text>Il faut retaffer l'animation je veux crever</Text>
+                  </View>
+                </React.Fragment>
+              );
+            })}
+          </ScrollView>
         </Animated.View>
       )}
     </Animated.View>

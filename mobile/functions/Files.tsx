@@ -178,3 +178,21 @@ export function getThumbnail(id: number): Promise<string> {
     });
   });
 }
+
+export function getFile(id: number): Promise<FileType> {
+  return new Promise((resolve, reject) => {
+    db.transaction(tx => {
+      tx.executeSql(
+        'SELECT * FROM files WHERE id = ?',
+        [id],
+        (_, result) => {
+          resolve(result.rows.item(0));
+        },
+        (_, error) => {
+          reject(error);
+          return false;
+        },
+      );
+    });
+  });
+}

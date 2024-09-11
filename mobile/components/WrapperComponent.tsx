@@ -3,13 +3,13 @@ import React, {useState, useEffect} from 'react';
 import {SafeAreaView} from 'react-native';
 import BottomTab from '@/components/BottomTab';
 import MediaPlayer from '@/components/MediaPlayer';
-import {useCurrentUrl} from '@/hooks/useCurrentUrl';
+import {useCurrentUrl} from '@/hooks/useCurrentUrlContext';
 import {NavigationProvider} from '@/hooks/useHeaderContext';
 import {RefreshProvider} from '@/hooks/useRefreshHomeContext';
 import {EventRegister} from 'react-native-event-listeners';
 
 const WrapperComponent = () => {
-  const {currentUrl, isAudio, setCurrentUrl} = useCurrentUrl();
+  const {currentUrl, isAudio, id, setCurrentUrl} = useCurrentUrl();
   const [readyToRender, setReadyToRender] = useState(false);
 
   // the render effect before isAudio is set to a value, so we need to wait for it to render the MediaPlayer
@@ -27,7 +27,7 @@ const WrapperComponent = () => {
     const listener = () => {
       EventRegister.addEventListener('closeMediaPlayer', () => {
         console.log('WrapperComponent: closeMediaPlayer');
-        setCurrentUrl(null, false);
+        setCurrentUrl(null, null, false);
       });
     };
     listener();
@@ -42,8 +42,8 @@ const WrapperComponent = () => {
       </NavigationProvider>
       {/* Ajouter marginTop: 50 si on est sur iphone */}
       <SafeAreaView style={{flex: 1, position: 'absolute', top: 0, left: 0}}>
-        {readyToRender && currentUrl && (
-          <MediaPlayer uri={currentUrl} isAudio={isAudio} />
+        {readyToRender && currentUrl && id && (
+          <MediaPlayer uri={currentUrl} id={id} isAudio={isAudio} />
         )}
       </SafeAreaView>
     </>

@@ -18,12 +18,19 @@ export const usePanResponder = ({
   const listOpacity = useRef(new Animated.Value(1)).current;
   const opacity = useRef(new Animated.Value(1)).current;
   const windowWidth = Dimensions.get('window').width;
-  const windowHeight = Dimensions.get('window').height - 90;
-  const boxHeight = useRef(new Animated.Value(windowHeight)).current;
+  const VideoHeight = 232;
+  const boxHeight = useRef(new Animated.Value(VideoHeight)).current;
   const boxWidth = useRef(new Animated.Value(windowWidth)).current;
   const [isAtBottom, setIsAtBottom] = useState(false);
   const isBottom = useRef(false); // flag for the animation
   const {stopMedia} = useMediaPlayer(currentUrl);
+
+  const targetValues = {
+    x: 240,
+    y: 680,
+    h: 90,
+    w: 160,
+  };
 
   const [videoResizeMode, setVideoResizeMode] = useState<ResizeMode>(
     ResizeMode.COVER,
@@ -32,7 +39,7 @@ export const usePanResponder = ({
   const initialVals = useRef({
     x: 0,
     y: 0,
-    height: windowHeight,
+    height: VideoHeight,
     width: windowWidth,
   });
   const lockedDirection = useRef<string | null>(null);
@@ -45,7 +52,7 @@ export const usePanResponder = ({
   const resetAnimation = () => {
     panX.setValue(0);
     panY.setValue(0);
-    boxHeight.setValue(windowHeight);
+    boxHeight.setValue(VideoHeight);
     boxWidth.setValue(windowWidth);
     opacity.setValue(1);
     listOpacity.setValue(1);
@@ -53,7 +60,7 @@ export const usePanResponder = ({
     initialVals.current = {
       x: 0,
       y: 0,
-      height: windowHeight,
+      height: VideoHeight,
       width: windowWidth,
     };
     setIsAtBottom(false);
@@ -72,36 +79,37 @@ export const usePanResponder = ({
     direction: string,
   ): void => {
     let deltaY: number = gestureY * 1.45; // values for the position of the block when is mooving (may depend of the device)
-    let deltaX: number = deltaY * 0.45;
+    let deltaX: number = deltaY;
     let newHeight: number;
     let newWidth: number;
-    const maxY = 240; // max position of the bloc to remove the "bottom" flag
+    const maxY = targetValues.x; // max position of the bloc to remove the "bottom" flag
+
+    // set the limits
+    let targetY: number;
+    let targetX: number;
 
     // if the block is mooving down, decrease the size of the block
     if (deltaY >= 0) {
-      newHeight = Math.max(90, initialH - deltaY);
-      newWidth = Math.max(160, initialW - deltaX);
+      // set the limits
+      targetY = initialY + deltaY * 0.8;
+      targetX = initialX + deltaX * 0.35;
+      newHeight = Math.max(90, initialH - deltaX * 0.198);
+      newWidth = Math.max(160, initialW - deltaX * 0.35);
     } else {
       // else increase the size of the block
-      newHeight =
-        initialH - deltaY * 1.45 >= windowHeight
-          ? windowHeight
-          : initialH - deltaY * 1.45;
-      newWidth =
-        initialW - deltaX >= windowWidth ? windowWidth : initialW - deltaX;
+      targetY = initialY + deltaY * 0.8;
+      targetX = initialX + deltaX * 0.28;
+      newHeight = Math.min(VideoHeight, initialH - deltaX * 0.165);
+      newWidth = Math.min(windowWidth, initialW - deltaX * 0.295);
     }
 
-    // set the limits
-    let targetY: number = initialY + deltaY;
-    let targetX: number = initialX + deltaX;
+    targetY = Math.min(Math.max(targetY, 0), targetValues.y); // position for iphone 11
+    targetX = Math.min(Math.max(targetX, 0), targetValues.x);
 
-    targetY = Math.min(Math.max(targetY, 0), 710); // position for iphone 11
-    targetX = Math.min(Math.max(targetX, 0), 240);
-
-    if (newHeight >= windowHeight) {
-      setVideoResizeMode(ResizeMode.CONTAIN);
-    } else {
+    if (newHeight >= VideoHeight) {
       setVideoResizeMode(ResizeMode.COVER);
+    } else {
+      setVideoResizeMode(ResizeMode.CONTAIN);
     }
 
     if (targetY >= maxY) {
@@ -110,6 +118,7 @@ export const usePanResponder = ({
     }
 
     //  console.log("initialH", initialH, "initialW", initialW, "initialY", initialY, "initialX", initialX, "deltaY", deltaY, "deltaX", deltaX, "newHeight", newHeight, "newWidth", newWidth, "targetY", targetY, "targetX", targetX, "isBottom", isBottom.current, "maxY", maxY);
+    // console.log('newHeight', newHeight, 'newWidth', newWidth);
 
     // set the new values at each frame
     boxHeight.setValue(newHeight);
@@ -119,7 +128,7 @@ export const usePanResponder = ({
 
     if (direction === 'vertical') {
       if (
-        (initialH >= 710 && gestureY < 0) ||
+        (initialH >= targetValues.y && gestureY < 0) ||
         (initialH <= 100 && gestureY > 0)
       ) {
         return;
@@ -135,7 +144,7 @@ export const usePanResponder = ({
           opacity = 0 + Math.abs(gestureY) / windowWidth;
         }
       } else if (oldGestureY.current > gestureY) {
-        if (initialY === 710) {
+        if (initialY === targetValues.y) {
           opacity = 0 + Math.abs(gestureY) / windowWidth;
         } else {
           opacity = 1 - Math.abs(gestureY) / windowWidth;
@@ -192,7 +201,7 @@ export const usePanResponder = ({
         } else {
           // Disable the vertical gesture if the block is at the top
           if (
-            (initialY >= 710 && gestureState.dy > 0) ||
+            (initialY >= targetValues.y && gestureState.dy > 0) ||
             (initialHeight <= 100 && gestureState.dy > 0)
           ) {
             return;
@@ -254,8 +263,11 @@ export const usePanResponder = ({
 
         // let currentX = (panX as any)._value;
         let currentY = (panY as any)._value;
-        // let currentHeight = (boxHeight as any)._value;
-        // let currentWidth = (boxWidth as any)._value;
+        let currentHeight = (boxHeight as any)._value;
+        let currentWidth = (boxWidth as any)._value;
+
+        // initialHeight = currentHeight;
+        // initialWidth = currentWidth;
 
         const threshold = 200; // minimal distance to trigger animation
 
@@ -263,13 +275,14 @@ export const usePanResponder = ({
         let targetY = initialY;
         let targetHeight = initialHeight;
         let targetWidth = initialWidth;
+        // let targetWidth = targetHeight * (initialWidth / initialHeight);
 
         // if the gesture is a tap and the block is at the bottom of the screen, move it to the top
-        if (tapGesture && initialY === 710) {
+        if (tapGesture && initialY === targetValues.y) {
           // console.log("currentY", currentY, "threshold", threshold , "initialY", initialY, "currentY - initialY", currentY - 100);
           targetY = 0;
           targetX = 0;
-          targetHeight = windowHeight;
+          targetHeight = VideoHeight;
           targetWidth = windowWidth;
           Animated.timing(listOpacity, {
             toValue: 1,
@@ -280,21 +293,22 @@ export const usePanResponder = ({
 
         // Animation down values
         if (initialY === 0 && currentY > threshold) {
-          targetY = 710;
-          targetX = 240;
-          targetHeight = 90;
-          targetWidth = 160;
+          console.log('currentY', currentY, 'initialY', initialY);
+          targetY = targetValues.y;
+          targetX = targetValues.x;
+          targetHeight = 90; // need tests on different devices to find the correct value
+          targetWidth = 160; // need tests on different devices to find the correct value
         }
         // Anivmation up values
         if (
           !tapGesture &&
-          initialY === 710 &&
+          initialY === targetValues.y &&
           currentY < initialY - threshold
         ) {
           //  console.log("currentY", currentY, "initialY", initialY, "gestureState.dy", gestureState.dy, "panY", (panY as any)._value);
           targetY = 0;
           targetX = 0;
-          targetHeight = windowHeight;
+          targetHeight = VideoHeight;
           targetWidth = windowWidth;
           Animated.timing(listOpacity, {
             toValue: 1,

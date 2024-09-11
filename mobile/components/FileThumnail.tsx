@@ -8,7 +8,7 @@ import {isFile} from '@/utils/utils';
 
 interface FileThumbnailProps {
   data: FileType | FolderType;
-  onSelect: (param: string | {id: number; name: string}) => void;
+  onSelect: (id: number, param: string) => void;
 }
 
 export default function FileThumbnail({data, onSelect}: FileThumbnailProps) {
@@ -33,15 +33,15 @@ export default function FileThumbnail({data, onSelect}: FileThumbnailProps) {
       if (data.folder_id) {
         getFolderInfo(data.folder_id).then(data2 => {
           path = data2.path + data.file_name;
-          onSelect(path);
+          onSelect(data.id, path);
         });
       } else {
         path = FileSystem.documentDirectory + data.file_name;
-        onSelect(path);
+        onSelect(data.id, path);
       }
     } else {
       // if its a folder
-      onSelect({id: data.id, name: data.name});
+      onSelect(data.id, data.name);
     }
   };
 

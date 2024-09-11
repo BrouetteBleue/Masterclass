@@ -3,13 +3,27 @@ import React, {useState, useCallback, useContext, createContext} from 'react';
 interface CurrentUrlContextType {
   currentUrl: string | null;
   isAudio: boolean;
-  setCurrentUrl: (url: string | null, isAudio: boolean) => void;
+  id: number | null;
+  data: (FileType | FolderType)[];
+  setData: (data: (FileType | FolderType)[]) => void;
+  setCurrentUrl: (
+    url: string | null,
+    id: number | null,
+    isAudio: boolean,
+  ) => void;
 }
 
 const CurrentUrlContext = createContext<CurrentUrlContextType>({
   currentUrl: null,
+  id: null,
   isAudio: false,
-  setCurrentUrl: (url: string | null, isAudio: boolean) => {},
+  data: [],
+  setData: (data: (FileType | FolderType)[]) => {},
+  setCurrentUrl: (
+    url: string | null,
+    id: number | null,
+    isAudio: boolean,
+  ) => {},
 });
 
 // hook to get the current url
@@ -20,12 +34,15 @@ export const useCurrentUrl = () => {
 // provider to wrap a component and provide the current url
 export const CurrentUrlProvider = ({children}) => {
   const [currentUrl, setCurrentUrl] = useState<string | null>(null);
+  const [id, setId] = useState<number | null>(null);
   const [isAudio, setIsAudio] = useState<boolean>(false);
+  const [data, setData] = useState<(FileType | FolderType)[]>([]);
 
   const handleSetCurrentUrl = useCallback(
-    (url: string | null, isAudio: boolean) => {
+    (url: string | null, id: number | null, isAudio: boolean) => {
       // console.log("Setting URL:", url, "isAudio:", isAudio);
       setCurrentUrl(url);
+      setId(id);
       setIsAudio(isAudio);
     },
     [],
@@ -33,7 +50,14 @@ export const CurrentUrlProvider = ({children}) => {
 
   return (
     <CurrentUrlContext.Provider
-      value={{currentUrl, isAudio, setCurrentUrl: handleSetCurrentUrl}}>
+      value={{
+        currentUrl,
+        isAudio,
+        id,
+        data,
+        setData,
+        setCurrentUrl: handleSetCurrentUrl,
+      }}>
       {children}
     </CurrentUrlContext.Provider>
   );

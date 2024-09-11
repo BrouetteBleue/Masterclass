@@ -6,7 +6,7 @@ import WrapperComponent from '@/components/WrapperComponent';
 import * as FileSystem from 'expo-file-system';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {createDatabase} from '@/functions/Main';
-import {CurrentUrlProvider} from '@/hooks/useCurrentUrl';
+import {CurrentUrlProvider} from '@/hooks/useCurrentUrlContext';
 import Constants from 'expo-constants';
 import TrackPlayer, {
   Capability,

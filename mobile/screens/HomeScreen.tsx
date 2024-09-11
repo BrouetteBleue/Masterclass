@@ -1,10 +1,9 @@
 import {StyleSheet, View, ScrollView, SafeAreaView} from 'react-native';
 import React, {useState, useEffect, useCallback} from 'react';
 import * as FileSystem from 'expo-file-system';
-import {EventRegister} from 'react-native-event-listeners';
 import FileThumbnail from '@/components/FileThumnail';
 import {createStackNavigator} from '@react-navigation/stack';
-import {useCurrentUrl} from '@/hooks/useCurrentUrl';
+import {useCurrentUrl} from '@/hooks/useCurrentUrlContext';
 import {useNavigationContext} from '@/hooks/useHeaderContext';
 import {useFocusEffect} from '@react-navigation/native';
 import {fetchFiles, getAll} from '@/functions/Files';
@@ -31,10 +30,10 @@ export const FileExplorerStack = () => {
 };
 
 export const HomeScreen = ({route, navigation}) => {
-  const {setCurrentUrl} = useCurrentUrl();
+  const {setCurrentUrl, setData, data} = useCurrentUrl();
   const {setCurrentTitle, setCanGoBack, setFolderId} = useNavigationContext();
   const {refresh} = useRefreshContext();
-  const [data, setData] = useState<(FileType | FolderType)[]>([]);
+  // const [data, setData] = useState<(FileType | FolderType)[]>([]);
 
   const handleFolderPress = (id: number, subFolderName: string) => {
     setCurrentTitle(subFolderName);
@@ -43,7 +42,7 @@ export const HomeScreen = ({route, navigation}) => {
     navigation.push('FileExplorer', {folder: id, title: subFolderName});
   };
 
-  const handleFilePress = (url: string) => {
+  const handleFilePress = (id: number, url: string) => {
     const isAudio = (url: string): boolean => {
       const result = audioFormats.some(format => {
         const isFormatInUrl = url.toLowerCase().includes(format);
@@ -52,7 +51,7 @@ export const HomeScreen = ({route, navigation}) => {
       return result;
     };
     // console.log('test is audio : ' + isAudio(url));
-    isAudio(url) ? setCurrentUrl(url, true) : setCurrentUrl(url, false);
+    isAudio(url) ? setCurrentUrl(url, id, true) : setCurrentUrl(url, id, false);
 
     // console.log('EEEEEEEEEEEEEEEEEEEEE' + url);
     // console.log(url);
@@ -76,11 +75,11 @@ export const HomeScreen = ({route, navigation}) => {
       );
 
       fetchFiles(route.params?.folder || null, 'all')
-        .then(data => {
-          // data.map(item => {
+        .then(result => {
+          // result.map(item => {
           //   console.log('AAAAAAAAAA' + item.name);
           // });
-          setData(data);
+          setData(result);
         })
         .catch(err => {
           console.log(err);
@@ -142,10 +141,8 @@ export const HomeScreen = ({route, navigation}) => {
                 <React.Fragment key={key}>
                   <FileThumbnail
                     data={item}
-                    onSelect={url => {
-                      if (typeof url === 'string') {
-                        handleFilePress(url);
-                      }
+                    onSelect={(id, url) => {
+                      handleFilePress(id, url);
                     }}
                   />
                 </React.Fragment>
@@ -156,14 +153,8 @@ export const HomeScreen = ({route, navigation}) => {
                 <React.Fragment key={key}>
                   <FileThumbnail
                     data={item}
-                    onSelect={param => {
-                      if (
-                        typeof param === 'object' &&
-                        'id' in param &&
-                        'name' in param
-                      ) {
-                        handleFolderPress(param.id, param.name); // Ici, param est un objet { id, name }
-                      }
+                    onSelect={(id, name) => {
+                      handleFolderPress(id, name); // Ici, param est un objet { id, name }
                     }}
                   />
                 </React.Fragment>
