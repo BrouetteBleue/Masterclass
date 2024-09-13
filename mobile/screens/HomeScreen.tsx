@@ -36,6 +36,7 @@ export const HomeScreen = ({route, navigation}) => {
   // const [data, setData] = useState<(FileType | FolderType)[]>([]);
 
   const handleFolderPress = (id: number, subFolderName: string) => {
+    console.log('Folder Pressed:', id, subFolderName);
     setCurrentTitle(subFolderName);
     setCanGoBack(true);
     setFolderId(id);

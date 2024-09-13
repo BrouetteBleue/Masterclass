@@ -1,6 +1,5 @@
 import {Text, View, Pressable, Image} from 'react-native';
 import React, {useState, useEffect} from 'react';
-import * as FileSystem from 'expo-file-system';
 import PlayBtn from '../assets/PlayBtn';
 import {getFolderInfo} from '@/functions/Folders';
 import {getThumbnail} from '@/functions/Files';
@@ -12,7 +11,7 @@ interface FileThumbnailProps {
 }
 
 export default function FileThumbnail({data, onSelect}: FileThumbnailProps) {
-  // console.log('alaide ???' + data.file_name);
+  // console.log('alaide ???' + data.file_path);
 
   const loadThumbnail = async (id: number) => {
     try {
@@ -30,15 +29,8 @@ export default function FileThumbnail({data, onSelect}: FileThumbnailProps) {
   const handleClick = () => {
     if (isFile(data)) {
       let path: string;
-      if (data.folder_id) {
-        getFolderInfo(data.folder_id).then(data2 => {
-          path = data2.path + data.file_name;
-          onSelect(data.id, path);
-        });
-      } else {
-        path = FileSystem.documentDirectory + data.file_name;
-        onSelect(data.id, path);
-      }
+      path = data.file_path;
+      onSelect(data.id, path);
     } else {
       // if its a folder
       onSelect(data.id, data.name);

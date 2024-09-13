@@ -2,6 +2,7 @@ import {useState, useRef} from 'react';
 import {Animated, PanResponder, Dimensions} from 'react-native';
 import {ResizeMode} from 'expo-av';
 import {EventRegister} from 'react-native-event-listeners';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useMediaPlayer} from '@/hooks/useMediaPlayer';
 
 interface PanResponderProps {
@@ -17,17 +18,59 @@ export const usePanResponder = ({
   const panY = useRef(new Animated.Value(0)).current;
   const listOpacity = useRef(new Animated.Value(1)).current;
   const opacity = useRef(new Animated.Value(1)).current;
-  const windowWidth = Dimensions.get('window').width;
-  const VideoHeight = 232;
+  const backgroundOpacity = useRef(new Animated.Value(0.8)).current;
+  const {
+    width: windowWidth,
+    height: windowHeight,
+    scale,
+  } = Dimensions.get('window');
+  const VideoHeight = windowHeight * 0.28; // TODO varie en fonction de la taille de l'écran
   const boxHeight = useRef(new Animated.Value(VideoHeight)).current;
   const boxWidth = useRef(new Animated.Value(windowWidth)).current;
   const [isAtBottom, setIsAtBottom] = useState(false);
   const isBottom = useRef(false); // flag for the animation
   const {stopMedia} = useMediaPlayer(currentUrl);
 
+  const calculateGap = (scale: number) => {
+    // Ajoutons des points de référence spécifiques
+    if (scale <= 2.65) return 0.8;
+    if (scale >= 3.5) return 0.82;
+
+    // Gestion spécifique pour la valeur à 2.75
+    if (scale >= 2.75 && scale < 3) return 0.785;
+
+    // Interpolation entre les deux points pour les scales entre 2.65 et 2.75
+    if (scale > 2.65 && scale < 2.75) {
+      const minScale = 2.65;
+      const maxScale = 2.75;
+      const minGap = 0.8;
+      const maxGap = 0.785;
+      return (
+        minGap +
+        ((scale - minScale) / (maxScale - minScale)) * (maxGap - minGap)
+      );
+    }
+
+    // Interpolation entre les points pour les scales entre 2.75 et 3.5
+    if (scale >= 3 && scale < 3.5) {
+      const minScale = 3;
+      const maxScale = 3.5;
+      const minGap = 0.785;
+      const maxGap = 0.82;
+      return (
+        minGap +
+        ((scale - minScale) / (maxScale - minScale)) * (maxGap - minGap)
+      );
+    }
+
+    return 0.8; // Valeur par défaut
+  };
+  const gap = calculateGap(scale);
+  // console.log('scale', scale);
+
   const targetValues = {
-    x: 240,
-    y: 680,
+    x: windowWidth - 170,
+    y: windowHeight * gap,
     h: 90,
     w: 160,
   };
@@ -56,6 +99,7 @@ export const usePanResponder = ({
     boxWidth.setValue(windowWidth);
     opacity.setValue(1);
     listOpacity.setValue(1);
+    backgroundOpacity.setValue(0.8);
     isBottom.current = false;
     initialVals.current = {
       x: 0,
@@ -152,6 +196,7 @@ export const usePanResponder = ({
       }
       opacity = Math.max(0, Math.min(1, opacity));
       listOpacity.setValue(opacity);
+      backgroundOpacity.setValue(opacity / 2);
     }
   };
 
@@ -284,6 +329,11 @@ export const usePanResponder = ({
           targetX = 0;
           targetHeight = VideoHeight;
           targetWidth = windowWidth;
+          Animated.timing(backgroundOpacity, {
+            toValue: 0.8,
+            duration: 300,
+            useNativeDriver: false,
+          }).start();
           Animated.timing(listOpacity, {
             toValue: 1,
             duration: 300,
@@ -310,6 +360,12 @@ export const usePanResponder = ({
           targetX = 0;
           targetHeight = VideoHeight;
           targetWidth = windowWidth;
+          Animated.timing(backgroundOpacity, {
+            toValue: 0.8,
+            duration: 300,
+            useNativeDriver: false,
+          }).start();
+
           Animated.timing(listOpacity, {
             toValue: 1,
             duration: 300,
@@ -329,11 +385,15 @@ export const usePanResponder = ({
         }
 
         if (initialY === 90 && currentY > threshold) {
-          Animated.timing(listOpacity, {
-            toValue: 0,
-            duration: 300,
-            useNativeDriver: false,
-          }).start();
+          opacity.setValue(0);
+          listOpacity.setValue(0);
+          backgroundOpacity.setValue(0);
+        }
+
+        if (initialX === 0 && currentY < threshold) {
+          opacity.setValue(1);
+          listOpacity.setValue(1);
+          backgroundOpacity.setValue(0.8);
         }
 
         // Animation up or down with size change
@@ -375,6 +435,7 @@ export const usePanResponder = ({
     isBottom,
     opacity,
     listOpacity,
+    backgroundOpacity,
     videoResizeMode,
     resetAnimation,
   };

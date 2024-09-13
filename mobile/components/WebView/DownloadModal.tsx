@@ -199,7 +199,7 @@ export const DownloadModal = ({
         const date = new Date().toISOString().split('T')[0];
         const data: NewFile = {
           name: cleanedTitle + '.' + extension,
-          file_name: cleanedTitle + '.' + extension,
+          file_path: uri,
           folder_id: currentFolder ? currentFolder.id : null,
           thumbnail: thumbnailPath,
           date: date,

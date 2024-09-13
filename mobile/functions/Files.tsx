@@ -91,7 +91,7 @@ export function getAll(): Promise<FileType[]> {
           for (let i = 0; i < result.rows.length; i++) {
             filesArray.push(result.rows.item(i));
           }
-          console.log('RESULTAT : ' + result.rows.item(7).file_name);
+          console.log('RESULTAT : ' + result.rows.item(7).file_path);
           resolve(filesArray);
         },
         (_, error) => {
@@ -108,10 +108,10 @@ export function insertFile(data: NewFile): Promise<void> {
   return new Promise((resolve, reject) => {
     db.transaction(tx => {
       tx.executeSql(
-        'INSERT INTO files (name, file_name, folder_id, thumbnail, date, duration, size, extension) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO files (name, file_path, folder_id, thumbnail, date, duration, size, extension) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [
           data.name,
-          data.file_name,
+          data.file_path,
           data.folder_id,
           data.thumbnail,
           data.date,
@@ -136,10 +136,10 @@ export function updateFile(data: FileType): Promise<void> {
   return new Promise((resolve, reject) => {
     db.transaction(tx => {
       tx.executeSql(
-        'UPDATE files SET name = ?, file_name = ?, folder_id = ?, thumbnail = ?, date = ?, duration = ?, size = ?, extension = ? WHERE id = ?',
+        'UPDATE files SET name = ?, file_path = ?, folder_id = ?, thumbnail = ?, date = ?, duration = ?, size = ?, extension = ? WHERE id = ?',
         [
           data.name,
-          data.file_name,
+          data.file_path,
           data.folder_id,
           data.thumbnail,
           data.date,

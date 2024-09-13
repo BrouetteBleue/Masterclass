@@ -36,7 +36,7 @@ export function createDatabase(): Promise<void> {
           `CREATE TABLE IF NOT EXISTS files (
               id INTEGER PRIMARY KEY AUTOINCREMENT,
               name TEXT,
-              file_name TEXT,
+              file_path TEXT,
               folder_id INTEGER,
               thumbnail TEXT,
               date DATE,
