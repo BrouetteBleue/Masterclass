@@ -7,6 +7,7 @@ import * as FileSystem from 'expo-file-system';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {createDatabase} from '@/functions/Main';
 import {CurrentUrlProvider} from '@/hooks/useCurrentUrlContext';
+import {FocussedFileProvider} from '@/hooks/useFocussedFile';
 import Constants from 'expo-constants';
 import TrackPlayer, {
   Capability,
@@ -68,7 +69,9 @@ export default function App() {
       <NavigationContainer>
         <StatusBar />
         <CurrentUrlProvider>
-          <WrapperComponent />
+          <FocussedFileProvider>
+            <WrapperComponent />
+          </FocussedFileProvider>
         </CurrentUrlProvider>
       </NavigationContainer>
     </SafeAreaProvider>

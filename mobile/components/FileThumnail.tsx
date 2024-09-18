@@ -1,17 +1,30 @@
-import {Text, View, Pressable, Image} from 'react-native';
+import {StyleSheet, Text, View, Pressable, Image, Dimensions} from 'react-native';
 import React, {useState, useEffect} from 'react';
 import PlayBtn from '../assets/PlayBtn';
 import {getFolderInfo} from '@/functions/Folders';
 import {getThumbnail} from '@/functions/Files';
 import {isFile} from '@/utils/utils';
+import {useFocussedFile} from '@/hooks/useFocussedFile';
 
 interface FileThumbnailProps {
   data: FileType | FolderType;
   onSelect: (id: number, param: string) => void;
+  onLongPress: (id: number) => void;
+  onPressOut: () => void;
 }
 
-export default function FileThumbnail({data, onSelect}: FileThumbnailProps) {
+export default function FileThumbnail({
+  data,
+  onSelect,
+  onLongPress,
+  onPressOut,
+}: FileThumbnailProps) {
   // console.log('alaide ???' + data.file_path);
+  const [thumbnail, setThumbnail] = useState<{uri: string} | null>(null);
+  const windowHeight = Dimensions.get('window').height;
+  const windowWidth = Dimensions.get('window').width;
+  const [isLongPressed, setIsLongPressed] = useState(false);
+  const {setFocussedFileId} = useFocussedFile();
 
   const loadThumbnail = async (id: number) => {
     try {
@@ -25,7 +38,6 @@ export default function FileThumbnail({data, onSelect}: FileThumbnailProps) {
     }
   };
 
-  const [thumbnail, setThumbnail] = useState<{uri: string} | null>(null);
   const handleClick = () => {
     if (isFile(data)) {
       let path: string;
@@ -35,6 +47,16 @@ export default function FileThumbnail({data, onSelect}: FileThumbnailProps) {
       // if its a folder
       onSelect(data.id, data.name);
     }
+  };
+
+  const handleLongPress = () => {
+    onLongPress(data.id);
+    setIsLongPressed(true);
+  };
+
+  const handlePressOut = () => {
+    setIsLongPressed(false);
+    onPressOut();
   };
 
   useEffect(() => {
@@ -78,47 +100,84 @@ export default function FileThumbnail({data, onSelect}: FileThumbnailProps) {
   }
 
   return (
-    <Pressable onPress={handleClick} style={{width: '33%'}}>
-      <View
-        style={{
-          height: 120,
-          position: 'relative',
-          alignItems: 'center',
-          marginBottom: 50,
-        }}>
-        {thumbnail && (
-          <>
-            <Image source={thumbnail} style={{width: 100, height: 70}} />
-            {isFile(data) && (
-              <View
-                style={{
-                  position: 'absolute',
-                  top: '50%',
-                  left: '50%',
-                  transform: [{translateX: -15}, {translateY: -35}],
-                }}>
-                <PlayBtn name="play" />
-              </View>
-            )}
-          </>
-        )}
+    <>
+      <Pressable
+        onPress={handleClick}
+        onLongPress={handleLongPress}
+        onPressOut={handlePressOut}
+        style={({pressed}) => [
+          {
+            position: isLongPressed ? 'absolute' : 'relative',
+            width: '30%',
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginVertical: 5,
+            marginHorizontal: '1.5%',
+            borderRadius: 10,
+            flexShrink: 0,
+            zIndex: 9999,
+          },
+        ]}
+        children={({pressed}) => (
+          <View
+            style={{
+              alignItems: 'center',
+              justifyContent: 'center',
+              margin: 5,
+              borderRadius: 10,
+            }}>
+            {thumbnail && (
+              <>
+                <View
+                  style={{
+                    width: '100%',
+                    aspectRatio: 1,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}>
+                  <Image
+                    source={thumbnail}
+                    style={{
+                      width: pressed ? '110%' : '100%',
+                      height: pressed ? '110%' : '100%',
+                      resizeMode: 'contain',
+                    }}
+                  />
+                </View>
 
-        {isFile(data) ? (
-          <>
-            <Text>
-              {data.name.substring(0, 25)}
-              {data.extension}
-            </Text>
-            <Text>{data.date}</Text>
-            <Text>{formatSize(data.size)}</Text>
-          </>
-        ) : (
-          <>
-            <Text>{data.name.substring(0, 25)}</Text>
-            <Text>{data.date}</Text>
-          </>
-        )}
-      </View>
-    </Pressable>
+                {isFile(data) && (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      top: '50%',
+                      left: '50%',
+                      transform: [{translateX: -15}, {translateY: -50}],
+                    }}>
+                    <PlayBtn name="play" />
+                  </View>
+                )}
+              </>
+            )}
+
+            {isFile(data) ? (
+              <>
+                <Text style={{textAlign: 'center'}}>
+                  {data.name.substring(0, 25)}
+                  {data.extension}
+                </Text>
+                <Text>{data.date}</Text>
+                <Text>{formatSize(data.size)}</Text>
+              </>
+            ) : (
+              <>
+                <Text style={{textAlign: 'center'}}>
+                  {data.name.substring(0, 25)}
+                </Text>
+                <Text>{data.date}</Text>
+              </>
+            )}
+          </View>
+        )}></Pressable>
+    </>
   );
 }

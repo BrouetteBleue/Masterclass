@@ -1,16 +1,20 @@
 // WrapperComponent to display the media player over all the screens
 import React, {useState, useEffect} from 'react';
-import {SafeAreaView} from 'react-native';
+import {BlurView} from '@react-native-community/blur';
+import {SafeAreaView, View, Dimensions, Text} from 'react-native';
 import BottomTab from '@/components/BottomTab';
 import MediaPlayer from '@/components/MediaPlayer';
 import {useCurrentUrl} from '@/hooks/useCurrentUrlContext';
 import {NavigationProvider} from '@/hooks/useHeaderContext';
 import {RefreshProvider} from '@/hooks/useRefreshHomeContext';
 import {EventRegister} from 'react-native-event-listeners';
+import {FocussedFile} from '@/components/FocussedFile';
+import {FocussedFileProvider, useFocussedFile} from '@/hooks/useFocussedFile';
 
 const WrapperComponent = () => {
   const {currentUrl, isAudio, id, setCurrentUrl} = useCurrentUrl();
   const [readyToRender, setReadyToRender] = useState(false);
+  const {focussedFileId} = useFocussedFile();
 
   // the render effect before isAudio is set to a value, so we need to wait for it to render the MediaPlayer
   // else it wont detect is it an audio or video file
@@ -46,6 +50,7 @@ const WrapperComponent = () => {
           <MediaPlayer uri={currentUrl} id={id} isAudio={isAudio} />
         )}
       </SafeAreaView>
+      {focussedFileId ? <FocussedFile id={focussedFileId} x={0} y={0} /> : null}
     </>
   );
 };
