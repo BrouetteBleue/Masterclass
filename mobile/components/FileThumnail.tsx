@@ -1,15 +1,22 @@
-import {StyleSheet, Text, View, Pressable, Image, Dimensions} from 'react-native';
+import {
+  StyleSheet,
+  Text,
+  View,
+  Pressable,
+  Image,
+  Dimensions,
+} from 'react-native';
 import React, {useState, useEffect} from 'react';
 import PlayBtn from '../assets/PlayBtn';
 import {getFolderInfo} from '@/functions/Folders';
 import {getThumbnail} from '@/functions/Files';
-import {isFile} from '@/utils/utils';
-import {useFocussedFile} from '@/hooks/useFocussedFile';
+import {isFile, getFileType} from '@/utils/utils';
+import {FocussedFileType} from '@/utils/constants';
 
 interface FileThumbnailProps {
   data: FileType | FolderType;
   onSelect: (id: number, param: string) => void;
-  onLongPress: (id: number) => void;
+  onLongPress: (file: FileType | FolderType, type: FocussedFileType) => void;
   onPressOut: () => void;
 }
 
@@ -19,12 +26,9 @@ export default function FileThumbnail({
   onLongPress,
   onPressOut,
 }: FileThumbnailProps) {
-  // console.log('alaide ???' + data.file_path);
+  // console.log('alaide ???' + data.name);
   const [thumbnail, setThumbnail] = useState<{uri: string} | null>(null);
-  const windowHeight = Dimensions.get('window').height;
-  const windowWidth = Dimensions.get('window').width;
   const [isLongPressed, setIsLongPressed] = useState(false);
-  const {setFocussedFileId} = useFocussedFile();
 
   const loadThumbnail = async (id: number) => {
     try {
@@ -41,7 +45,7 @@ export default function FileThumbnail({
   const handleClick = () => {
     if (isFile(data)) {
       let path: string;
-      path = data.file_path;
+      path = data.folder_path + data.name + '.' + data.extension;
       onSelect(data.id, path);
     } else {
       // if its a folder
@@ -50,7 +54,11 @@ export default function FileThumbnail({
   };
 
   const handleLongPress = () => {
-    onLongPress(data.id);
+    let fileType = FocussedFileType.Folder; // folder by default
+    if (isFile(data) && data.extension) {
+      fileType = getFileType(data.extension);
+    }
+    onLongPress(data, fileType);
     setIsLongPressed(true);
   };
 
@@ -60,27 +68,24 @@ export default function FileThumbnail({
   };
 
   useEffect(() => {
+    console.log('data:', data);
     if ('extension' in data) {
-      // C'est un fichier, on peut utiliser l'extension
       switch (data.extension) {
         case 'mp4':
-        case '.mp4':
           loadThumbnail(data.id);
           break;
         case 'mp3':
           setThumbnail(require('@/assets/music.png'));
           break;
         default:
-          setThumbnail(null); // Pas de miniature spécifique
+          setThumbnail(null);
           break;
       }
     } else {
-      // C'est un dossier, on définit une miniature de dossier par défaut
       setThumbnail(require('@/assets/folder.png'));
     }
   }, []);
 
-  // formatter la taille du fichier
   function formatSize(bytes: number, decimals = 2): string {
     if (bytes === 0) {
       return '0 Bytes';
@@ -107,7 +112,7 @@ export default function FileThumbnail({
         onPressOut={handlePressOut}
         style={({pressed}) => [
           {
-            position: isLongPressed ? 'absolute' : 'relative',
+            position: 'relative',
             width: '30%',
             alignItems: 'center',
             justifyContent: 'center',
@@ -162,8 +167,7 @@ export default function FileThumbnail({
             {isFile(data) ? (
               <>
                 <Text style={{textAlign: 'center'}}>
-                  {data.name.substring(0, 25)}
-                  {data.extension}
+                  {data.name.substring(0, 25)}.{data.extension}
                 </Text>
                 <Text>{data.date}</Text>
                 <Text>{formatSize(data.size)}</Text>

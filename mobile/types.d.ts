@@ -9,7 +9,7 @@ declare global {
   type FileType = {
     id: number;
     name: string;
-    file_path: string;
+    folder_path: string;
     folder_id: number | null;
     thumbnail: string | null;
     date: string;
@@ -20,7 +20,6 @@ declare global {
 
   type NewFile = {
     name: string;
-    file_path: string;
     folder_id: number | null;
     thumbnail: string | null;
     date: string;

@@ -225,7 +225,7 @@ export default function MediaPlayer({uri, id, isAudio}: MediaPlayerProps) {
                     flexDirection: 'row',
                   }}
                   onPress={() => {
-                    setMedia(item.file_path, item.id);
+                    setMedia(item.folder_path + item.name, item.id);
                   }}>
                   <Image
                     source={

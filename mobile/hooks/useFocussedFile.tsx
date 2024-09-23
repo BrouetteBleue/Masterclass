@@ -1,19 +1,28 @@
 import React, {useState, useCallback, useContext, createContext} from 'react';
+import {FocussedFileType} from '@/utils/constants';
 
 interface FocussedFileContextType {
-  focussedFileId: number | null;
-  setFocussedFileId: (id: number | null) => void;
+  focussedFile: FileType | FolderType | null;
+  fileType: FocussedFileType | null;
   positionX: number;
   positionY: number;
+  setFocussedFile: (
+    file: FileType | FolderType | null,
+    type: FocussedFileType | null,
+  ) => void;
   setPositionX: (x: number) => void;
   setPositionY: (y: number) => void;
 }
 
 const FocussedFileContext = createContext<FocussedFileContextType>({
-  focussedFileId: null,
-  setFocussedFileId: (id: number | null) => {},
+  focussedFile: null,
+  fileType: null,
   positionX: 0,
   positionY: 0,
+  setFocussedFile: (
+    file: FileType | FolderType | null,
+    type: FocussedFileType | null,
+  ) => {},
   setPositionX: (x: number) => {},
   setPositionY: (y: number) => {},
 });
@@ -23,21 +32,29 @@ export const useFocussedFile = () => {
 };
 
 export const FocussedFileProvider = ({children}) => {
-  const [focussedFileId, setFocussedFileId] = useState<number | null>(null);
+  const [focussedFile, setFocussedFile] = useState<
+    FileType | FolderType | null
+  >(null);
+  const [fileType, setFileType] = useState<FocussedFileType | null>(null);
   const [positionX, setPositionX] = useState(0);
   const [positionY, setPositionY] = useState(0);
 
-  const handleSetFocussedFile = useCallback((id: number | null) => {
-    setFocussedFileId(id);
-  }, []);
+  const handleSetFocussedFile = useCallback(
+    (file: FileType | FolderType | null, type: FocussedFileType | null) => {
+      setFocussedFile(file);
+      setFileType(type);
+    },
+    [],
+  );
 
   return (
     <FocussedFileContext.Provider
       value={{
-        focussedFileId,
-        setFocussedFileId: handleSetFocussedFile,
+        focussedFile,
+        fileType,
         positionX,
         positionY,
+        setFocussedFile: handleSetFocussedFile,
         setPositionX,
         setPositionY,
       }}>

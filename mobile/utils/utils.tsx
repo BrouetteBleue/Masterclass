@@ -1,6 +1,8 @@
 import TrackPlayer, {Event} from 'react-native-track-player';
 import * as FileSystem from 'expo-file-system';
+import {audioFormats, videoFormats, FocussedFileType} from '@/utils/constants';
 
+// Define the type for typescript
 export function isFile(item: FileType | FolderType): item is FileType {
   return (item as FileType).extension !== undefined;
 }
@@ -38,4 +40,29 @@ export const getFilePath = (fileUrl: string) => {
   folderPath = folderPath ? folderPath : 'Archive locale';
 
   return '/' + folderPath + '/';
+};
+
+export const getFileType = (extension: string) => {
+  if (audioFormats.includes(extension.toLowerCase())) {
+    return FocussedFileType.Audio;
+  } else if (videoFormats.includes(extension.toLowerCase())) {
+    return FocussedFileType.Video;
+  } else if (
+    [
+      'jpg',
+      'jpeg',
+      'png',
+      'gif',
+      'bmp',
+      'svg',
+      'webp',
+      'tiff',
+      'ico',
+      'heic',
+    ].includes(extension.toLowerCase())
+  ) {
+    return FocussedFileType.Image;
+  } else {
+    return FocussedFileType.Folder; // Par défaut, retourne "Folder"
+  }
 };

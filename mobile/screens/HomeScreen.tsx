@@ -14,9 +14,10 @@ import {useNavigationContext} from '@/hooks/useHeaderContext';
 import {useFocusEffect} from '@react-navigation/native';
 import {fetchFiles, getAll} from '@/functions/Files';
 import {useRefreshContext} from '@/hooks/useRefreshHomeContext';
-import {audioFormats} from '@/utils/constants';
+import {audioFormats, FocussedFileType} from '@/utils/constants';
 import {isFile} from '@/utils/utils';
 import {useFocussedFile} from '@/hooks/useFocussedFile';
+import {EventRegister} from 'react-native-event-listeners';
 
 const Stack = createStackNavigator();
 
@@ -39,10 +40,10 @@ export const FileExplorerStack = () => {
 export const HomeScreen = ({route, navigation}) => {
   const {setCurrentUrl, setData, data} = useCurrentUrl();
   const {setCurrentTitle, setCanGoBack, setFolderId} = useNavigationContext();
-  const {refresh} = useRefreshContext();
+  const {refresh, triggerRefresh} = useRefreshContext();
   const windowHeight = Dimensions.get('window').height;
   const windowWidth = Dimensions.get('window').width;
-  const {setFocussedFileId} = useFocussedFile();
+  const {setFocussedFile} = useFocussedFile();
   // const [data, setData] = useState<(FileType | FolderType)[]>([]);
 
   const handleFolderPress = (id: number, subFolderName: string) => {
@@ -65,13 +66,17 @@ export const HomeScreen = ({route, navigation}) => {
     isAudio(url) ? setCurrentUrl(url, id, true) : setCurrentUrl(url, id, false);
   };
 
-  const handleLongPress = (id: number) => {
-    setFocussedFileId(id);
-    console.log('Long Pressed:', id);
+  const handleLongPress = (
+    file: FileType | FolderType,
+    type: FocussedFileType,
+  ) => {
+    setFocussedFile(file, type);
+    console.log('Long Pressed:', file);
+    console.log('Type:', type);
   };
 
   const handlePressOut = () => {
-    // setFocussedFileId(null);
+    // setFocussedFile(null);
     console.log('pressed out');
   };
 
@@ -95,7 +100,7 @@ export const HomeScreen = ({route, navigation}) => {
       fetchFiles(route.params?.folder || null, 'all')
         .then(result => {
           // result.map(item => {
-          //   console.log('AAAAAAAAAA' + item.name);
+          //   console.log('AAAAAAAAAA' + item.folder_path);
           // });
           setData(result);
         })
@@ -130,7 +135,19 @@ export const HomeScreen = ({route, navigation}) => {
   };
 
   useEffect(() => {
+    const listener = EventRegister.addEventListener('refreshHome', () => {
+      console.log('refreshHome');
+      triggerRefresh();
+    });
+
     logFiles();
+
+    // remove listener when component unmounts
+    return () => {
+      if (typeof listener === 'string') {
+        EventRegister.removeEventListener(listener);
+      }
+    };
   }, []);
 
   return (
@@ -158,8 +175,8 @@ export const HomeScreen = ({route, navigation}) => {
                       onSelect={(id, url) => {
                         handleFilePress(id, url);
                       }}
-                      onLongPress={id => {
-                        handleLongPress(id);
+                      onLongPress={(file, type) => {
+                        handleLongPress(file, type);
                       }}
                       onPressOut={handlePressOut}
                     />
@@ -172,10 +189,10 @@ export const HomeScreen = ({route, navigation}) => {
                     <FileThumbnail
                       data={item}
                       onSelect={(id, name) => {
-                        handleFolderPress(id, name); // Ici, param est un objet { id, name }
+                        handleFolderPress(id, name);
                       }}
-                      onLongPress={id => {
-                        handleLongPress(id);
+                      onLongPress={(file, type) => {
+                        handleLongPress(file, type);
                       }}
                       onPressOut={handlePressOut}
                     />

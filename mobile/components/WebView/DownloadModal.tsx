@@ -198,8 +198,7 @@ export const DownloadModal = ({
       if (fileInfo.exists && !fileInfo.isDirectory) {
         const date = new Date().toISOString().split('T')[0];
         const data: NewFile = {
-          name: cleanedTitle + '.' + extension,
-          file_path: uri,
+          name: cleanedTitle,
           folder_id: currentFolder ? currentFolder.id : null,
           thumbnail: thumbnailPath,
           date: date,
@@ -368,6 +367,8 @@ export const DownloadModal = ({
                       <FileThumbnail
                         data={item}
                         onSelect={() => handleFolderClick(item.id)}
+                        onLongPress={() => {}}
+                        onPressOut={() => {}}
                       />
                     </React.Fragment>
                   );

@@ -13,7 +13,6 @@ export function createDatabase(): Promise<void> {
   return new Promise((resolve, reject) => {
     db.transaction(
       tx => {
-        // create folders table
         tx.executeSql(
           `CREATE TABLE IF NOT EXISTS folders (
               id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -31,12 +30,10 @@ export function createDatabase(): Promise<void> {
           },
         );
 
-        // create files table
         tx.executeSql(
           `CREATE TABLE IF NOT EXISTS files (
               id INTEGER PRIMARY KEY AUTOINCREMENT,
               name TEXT,
-              file_path TEXT,
               folder_id INTEGER,
               thumbnail TEXT,
               date DATE,
@@ -53,7 +50,6 @@ export function createDatabase(): Promise<void> {
           },
         );
 
-        // create files table
         tx.executeSql(
           `CREATE TABLE IF NOT EXISTS windows (
               id INTEGER PRIMARY KEY AUTOINCREMENT,
