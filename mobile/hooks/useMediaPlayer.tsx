@@ -1,95 +1,60 @@
-import {useState, useEffect} from 'react';
-import TrackPlayer, {
-  State,
-  usePlaybackState,
-  useTrackPlayerEvents,
-  Event,
-} from 'react-native-track-player';
+import {useEffect, useState} from 'react';
+import {useEvent} from 'expo';
+import {useVideoPlayer} from 'expo-video';
 import {LoopState} from '@/components/MediaPlayerControl';
 
-export const useMediaPlayer = (uri: string) => {
-  const [isPlaying, setIsPlaying] = useState(false);
+// Plays audio files as well as videos. The player is created for the given uri
+// and released when the uri changes or when the component unmounts.
+export const useMediaPlayer = (uri: string, title: string) => {
   const [isMuted, setIsMuted] = useState(false);
-  const playbackState = usePlaybackState();
   const [loopState, setLoopState] = useState<LoopState>(LoopState.NoLoop);
 
+  const player = useVideoPlayer({uri, metadata: {title}}, newPlayer => {
+    newPlayer.staysActiveInBackground = true;
+    newPlayer.showNowPlayingNotification = true;
+    newPlayer.muted = isMuted;
+    newPlayer.loop = loopState === LoopState.Loop2;
+    newPlayer.play();
+  });
+  const {isPlaying} = useEvent(player, 'playingChange', {
+    isPlaying: player.playing,
+  });
+
   useEffect(() => {
-    if (playbackState.state === State.Ready) {
-      setIsPlaying(true);
-    }
-  }, [playbackState]);
+    player.muted = isMuted;
+    player.loop = loopState === LoopState.Loop2;
+  }, [player, isMuted, loopState]);
 
-  const PlayerEvents = () => {
-    useTrackPlayerEvents(
-      [Event.RemotePlay, Event.RemotePause, Event.RemoteStop, Event.RemoteSeek],
-      async event => {
-        if (event.type === Event.RemotePlay) {
-          playPauseMedia();
-        } else if (event.type === Event.RemotePause) {
-          playPauseMedia();
-        } else if (event.type === Event.RemoteStop) {
-          stopMedia();
-        } else if (event.type === Event.RemoteSeek) {
-          await TrackPlayer.seekTo(event.position);
-        }
-      },
-    );
-  };
-
-  const playMedia = async () => {
-    await TrackPlayer.reset();
-    await TrackPlayer.add({
-      id: 'trackId',
-      url: uri,
-      title: 'Media Audio',
-      artist: 'Unknown',
-    });
-    await TrackPlayer.play();
-  };
-
-  const playPauseMedia = async () => {
+  const playPauseMedia = () => {
     if (isPlaying) {
-      await TrackPlayer.pause();
+      player.pause();
+    } else if (player.duration > 0 && player.currentTime >= player.duration) {
+      player.replay();
     } else {
-      await TrackPlayer.play();
+      player.play();
     }
-    setIsPlaying(!isPlaying);
-  };
-  const stopMedia = async () => {
-    await TrackPlayer.stop();
-    setIsPlaying(false);
   };
 
-  const muteMedia = () => {
-    TrackPlayer.setVolume(isMuted ? 1 : 0);
-    setIsMuted(!isMuted);
-  };
+  const muteMedia = () => setIsMuted(!isMuted);
 
-  const SkipBackward = async () => {
+  const SkipBackward = () => {
     console.log('skip');
   };
 
-  const SkipForward = async () => {
+  const SkipForward = () => {
     console.log('skip');
   };
 
-  const Loop = async () => {
-    console.log('loop');
-    if (loopState === 2) {
-      setLoopState(0);
-      return;
-    }
-    setLoopState(loopState + 1);
+  const Loop = () => {
+    setLoopState(loopState === LoopState.Loop2 ? 0 : loopState + 1);
   };
 
   return {
+    player,
     isPlaying,
     isMuted,
     loopState,
-    PlayerEvents,
-    playMedia,
     playPauseMedia,
-    stopMedia,
     muteMedia,
     SkipBackward,
     SkipForward,

@@ -2,7 +2,7 @@ declare global {
   type FolderType = {
     id: number;
     name: string;
-    parentId: number | null;
+    parent_id: number | null;
     date: string;
     path: string;
   };
@@ -28,7 +28,7 @@ declare global {
     extension: string;
   };
 
-  type Window = {
+  type BrowserWindow = {
     id: number;
     name: string;
     url: string;
@@ -42,7 +42,6 @@ declare global {
     directoryModalVisible: boolean;
     setDirectoryModalVisible: (visible: boolean) => void;
     mediaInfos: {url: string; title: string};
-    uri: string;
   };
 
   type WVNavigationBar = {

@@ -9,7 +9,7 @@ import {
 const NavigationContext = createContext({
   currentTitle: 'Home',
   canGoBack: false,
-  folderId: null,
+  folderId: null as number | null,
   setCurrentTitle: (title: string) => {},
   setCanGoBack: (canGoBack: boolean) => {},
   setFolderId: (folderId: number | null) => {},

@@ -30,7 +30,21 @@ yarn-error.*
 *.pem
 
 # local env files
-.env*.local
+.env
+.env.*
+!.env.example
+
+# media downloaded by the server
+server/downloads/
+
+# Android packages and signing keys
+*.apk
+*.aab
+*.keystore
+!debug.keystore
+
+# graphify (generated analysis of the code)
+graphify-out/
 
 notes.texte
 

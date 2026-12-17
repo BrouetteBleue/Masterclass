@@ -11,7 +11,7 @@ interface WebViewProps {
   setCanGoForward: (canGoForward: boolean) => void;
 }
 
-export const WebViewComponent = forwardRef<WebView, WebViewProps>(
+export const WebViewComponent = forwardRef<WebView<object>, WebViewProps>(
   (
     {
       url,
@@ -24,10 +24,6 @@ export const WebViewComponent = forwardRef<WebView, WebViewProps>(
     ref,
   ) => {
     const [isMessageProcessing, setIsMessageProcessing] = useState(false);
-
-    const onDebugMessageHandler = (event: any) => {
-      console.log('Message du WebView:', event.nativeEvent.data);
-    };
 
     const debouncedOnMessage = useCallback(
       debounce(data => {
@@ -93,6 +89,12 @@ export const WebViewComponent = forwardRef<WebView, WebViewProps>(
         sendData('play', window.location.href);
       }
     }, true);
+
+    // Une vidéo en lecture automatique a pu démarrer avant ce script
+    if ([...document.querySelectorAll('video')].some(video => !video.paused)) {
+      sendData('play', window.location.href);
+    }
+    true;
   `;
 
     const onNavigationStateChange = (navState: WebViewNavigation) => {
@@ -171,3 +173,4 @@ export const WebViewComponent = forwardRef<WebView, WebViewProps>(
     );
   },
 );
+WebViewComponent.displayName = 'WebViewComponent';

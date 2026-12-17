@@ -1,21 +1,13 @@
-import {
-  View,
-  Animated,
-  Text,
-  ScrollView,
-  Image,
-  FlatList,
-  Dimensions,
-  Pressable,
-} from 'react-native';
+import {View, Animated, BackHandler, StyleSheet} from 'react-native';
 import React, {useState, useEffect, useRef} from 'react';
-import {Video, ResizeMode} from 'expo-av';
+import {VideoView, useVideoPlayer} from 'expo-video';
 import MediaPlayerControl from '@/components/MediaPlayerControl';
+import PlayerPlaylist from '@/components/PlayerPlaylist';
 import {useMediaPlayer} from '@/hooks/useMediaPlayer';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {usePanResponder} from '@/hooks/usePanResponder';
 import {useCurrentUrl} from '@/hooks/useCurrentUrlContext';
-import {getFilePath} from '@/utils/utils';
-import * as FileSystem from 'expo-file-system';
+import {getFilePath, getFileUri, isAudioFile, isFile} from '@/utils/utils';
 
 interface MediaPlayerProps {
   uri: string;
@@ -24,36 +16,45 @@ interface MediaPlayerProps {
 }
 
 export default function MediaPlayer({uri, id, isAudio}: MediaPlayerProps) {
-  const [mediaFiles, setMediaFiles] = useState([]);
-  // const [data, setData] = useState([]);
-  const videoRef = useRef<Video>(null);
+  const videoRef = useRef<VideoView>(null);
   const [isMediaControlVisible, setIsMediaControlVisible] = useState(true);
-  const windowHeight = Dimensions.get('window').height;
+  const insets = useSafeAreaInsets();
   const [timerId, setTimerId] = useState<any>(null);
   const [isFullScreen, setIsFullScreen] = useState(false);
-  const {data} = useCurrentUrl();
-  const [cleanedData, setCleanedData] = useState<FileType[]>([]);
-  const [filePath, setFilePath] = useState('');
+  const {data, setCurrentUrl} = useCurrentUrl();
+  const files = data.filter(isFile);
+  const title = uri.split('/').pop() ?? '';
+  const currentName =
+    files.find(file => file.id === id)?.name ?? title.replace(/\.[^.]+$/, '');
+  const folderName =
+    getFilePath(uri).split('/').filter(Boolean).pop() ?? 'Accueil';
   const {
+    player,
     isPlaying,
     isMuted,
     loopState,
-    PlayerEvents,
-    playMedia,
     playPauseMedia,
     muteMedia,
-    // stopMedia,
     SkipBackward,
     SkipForward,
     Loop,
-  } = useMediaPlayer(uri);
-  PlayerEvents();
+  } = useMediaPlayer(uri, title);
+  // animation displayed while an audio file is playing
+  const audioVisual = useVideoPlayer(
+    isAudio ? require('@/assets/template.mp4') : null,
+    visual => {
+      visual.muted = true;
+      visual.loop = true;
+      visual.audioMixingMode = 'mixWithOthers';
+    },
+  );
   const {
     panResponder,
     panX,
     panY,
     boxHeight,
     boxWidth,
+    boxRadius,
     isAtBottom,
     isBottom,
     opacity,
@@ -61,33 +62,39 @@ export default function MediaPlayer({uri, id, isAudio}: MediaPlayerProps) {
     backgroundOpacity,
     videoResizeMode,
     resetAnimation,
+    minimise,
   } = usePanResponder({
-    currentUrl: uri,
     mediaControlVisible: setIsMediaControlVisible,
   });
-  const {setCurrentUrl} = useCurrentUrl();
 
   // reset animation values when a new video is selected
   useEffect(() => {
-    console.log('url', uri);
-    console.log('isAudio', isAudio);
-    setFilePath(getFilePath(uri));
-    if (data) {
-      console.log(
-        'data',
-        data.filter((item: any) => item.extension !== undefined) as FileType[],
-      );
-      setCleanedData(
-        data.filter((item: any) => item.extension !== undefined) as FileType[],
-      );
-    }
-
-    if (uri !== null) {
-      playMedia();
-      resetAnimation();
-    }
+    resetAnimation();
     hideMediaControl();
   }, [uri]);
+
+  // the Android back button minimises the player before changing the screen
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        if (isBottom.current) {
+          return false;
+        }
+        minimise();
+        return true;
+      },
+    );
+    return () => subscription.remove();
+  });
+
+  useEffect(() => {
+    if (isPlaying) {
+      audioVisual.play();
+    } else {
+      audioVisual.pause();
+    }
+  }, [audioVisual, isPlaying]);
 
   const handleTap = () => {
     if (isBottom.current) {
@@ -97,13 +104,8 @@ export default function MediaPlayer({uri, id, isAudio}: MediaPlayerProps) {
     hideMediaControl();
   };
 
-  const handleFullScreen = async () => {
-    goFullscreen();
-    setIsFullScreen(!isFullScreen);
-  };
-
-  const goFullscreen = () => {
-    videoRef.current?.presentFullscreenPlayer();
+  const handleFullScreen = () => {
+    videoRef.current?.enterFullscreen();
   };
 
   const hideMediaControl = () => {
@@ -117,25 +119,27 @@ export default function MediaPlayer({uri, id, isAudio}: MediaPlayerProps) {
     setTimerId(id);
   };
 
-  const setMedia = (file: string, id: number) => {
-    console.log('file', file);
-    setCurrentUrl(file, id, false);
+  const setMedia = (file: FileType) => {
+    setCurrentUrl(getFileUri(file), file.id, isAudioFile(file.extension));
   };
 
   return (
     // TODO : Ralentir le changement d'opacité pour le fond noir
     <>
       <Animated.View
+        pointerEvents={isAtBottom ? 'none' : 'auto'}
         style={{
           backgroundColor: 'black',
-          flex: 1,
-          width: 500,
-          height: windowHeight,
           position: 'absolute',
+          top: insets.top,
+          left: 0,
+          right: 0,
+          bottom: 0,
           opacity: backgroundOpacity,
         }}
       />
       <Animated.View
+        pointerEvents="box-none"
         style={{
           // width: boxWidth,
           height: '100%',
@@ -152,29 +156,35 @@ export default function MediaPlayer({uri, id, isAudio}: MediaPlayerProps) {
           style={{
             width: boxWidth,
             height: boxHeight,
-            minHeight: 90,
             zIndex: 1,
+            borderRadius: boxRadius,
+            overflow: 'hidden',
+            backgroundColor: 'black',
+            boxShadow: isAtBottom
+              ? '0px 4px 14px rgba(0, 0, 0, 0.3)'
+              : undefined,
           }}>
-          <Video
+          <VideoView
             ref={videoRef}
-            source={isAudio ? require('@/assets/template.mp4') : {uri: uri}}
-            rate={1.0}
-            volume={1.0}
-            isMuted={true}
-            resizeMode={videoResizeMode}
-            shouldPlay={isPlaying}
-            isLooping
+            player={isAudio ? audioVisual : player}
+            contentFit={videoResizeMode}
+            nativeControls={false}
+            surfaceType="textureView"
+            onFullscreenEnter={() => setIsFullScreen(true)}
+            onFullscreenExit={() => setIsFullScreen(false)}
             style={{
               width: '100%',
               height: '100%',
-              minHeight: 90,
               backgroundColor: 'black',
-              aspectRatio: 16 / 9,
             }}
             pointerEvents="none"
           />
 
-          {!isBottom.current && (
+          {/* VideoView emits its own touch events, which cancel the gestures of
+              the pan responder: never let it be touched directly */}
+          <View style={StyleSheet.absoluteFill} collapsable={false} />
+
+          {!isAtBottom && (
             <MediaPlayerControl
               isMediaControlVisible={isMediaControlVisible}
               handleTap={handleTap}
@@ -195,55 +205,17 @@ export default function MediaPlayer({uri, id, isAudio}: MediaPlayerProps) {
           <Animated.View
             style={{
               width: '100%',
-              // height: '100%',
               flex: 1,
               backgroundColor: 'white',
               opacity: listOpacity,
-              height: windowHeight * 0.72,
             }}>
-            <View
-              style={{
-                width: '100%',
-                height: 100,
-                backgroundColor: 'green',
-                maxHeight: '20%',
-              }}>
-              <Text>Le nom du fichier blablabla.mp4</Text>
-              <Text>Le nombre d'élément dans le dossier </Text>
-              <Text>et un bouton shuffle </Text>
-              <Text>nombre d'éléments dans la playlist</Text>
-            </View>
-            <FlatList
-              data={cleanedData}
-              renderItem={({item}) => (
-                <Pressable
-                  style={{
-                    width: '100%',
-                    height: 80,
-                    padding: 10,
-                    backgroundColor: 'gray',
-                    flexDirection: 'row',
-                  }}
-                  onPress={() => {
-                    setMedia(item.folder_path + item.name, item.id);
-                  }}>
-                  <Image
-                    source={
-                      item.thumbnail
-                        ? {uri: item.thumbnail}
-                        : require('@/assets/music.png')
-                    }
-                    style={{width: 60, height: 40}}
-                  />
-                  <View style={{flexDirection: 'column', marginLeft: 10}}>
-                    <Text style={{color: 'white'}}>{item.name}</Text>
-                    <Text>{filePath}</Text>
-                  </View>
-                </Pressable>
-              )}
-              keyExtractor={item => item.id.toString()}
-              style={{flex: 1}}
-              contentContainerStyle={{flexGrow: 1}}></FlatList>
+            <PlayerPlaylist
+              title={currentName}
+              folderName={folderName}
+              files={files}
+              currentId={id}
+              onSelect={setMedia}
+            />
           </Animated.View>
         )}
       </Animated.View>

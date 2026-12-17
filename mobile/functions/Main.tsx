@@ -1,77 +1,46 @@
-import SQLite from 'react-native-sqlite-storage';
+import * as FileSystem from 'expo-file-system/legacy';
+import {openDatabaseSync} from 'expo-sqlite';
+import {THUMBNAILS, toAbsolute} from '@/functions/paths';
 
-export const db = SQLite.openDatabase(
-  {
-    name: 'files.db',
-    location: 'default',
-  },
-  () => console.log('Database opened'),
-  error => console.log('Error opening database', error),
-);
+export const db = openDatabaseSync('files.db');
 
-export function createDatabase(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    db.transaction(
-      tx => {
-        tx.executeSql(
-          `CREATE TABLE IF NOT EXISTS folders (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              name TEXT,
-              date DATE,
-              path TEXT,
-              parent_id INTEGER,
-              FOREIGN KEY (parent_id) REFERENCES folders(id)
-            )`,
-          [],
-          () => {},
-          (tx, err) => {
-            reject(err);
-            return false;
-          },
-        );
+// Create the tables and the directories the app needs, safe to call at every launch
+export async function initStorage(): Promise<void> {
+  await db.execAsync(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
 
-        tx.executeSql(
-          `CREATE TABLE IF NOT EXISTS files (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              name TEXT,
-              folder_id INTEGER,
-              thumbnail TEXT,
-              date DATE,
-              duration TEXT,
-              size TEXT,
-              extension TEXT,
-              FOREIGN KEY (folder_id) REFERENCES folders(id)
-            )`,
-          [],
-          () => {},
-          (tx, err) => {
-            reject(err);
-            return false;
-          },
-        );
-
-        tx.executeSql(
-          `CREATE TABLE IF NOT EXISTS windows (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              name TEXT,
-              url TEXT,
-              preview TEXT,
-              date DATE
-            )`,
-          [],
-          () => {},
-          (tx, err) => {
-            reject(err);
-            return false;
-          },
-        );
-
-        // if everything ok
-        resolve();
-      },
-      err => {
-        reject(err);
-      },
+    CREATE TABLE IF NOT EXISTS folders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      date TEXT NOT NULL,
+      path TEXT NOT NULL UNIQUE,
+      parent_id INTEGER REFERENCES folders(id) ON DELETE CASCADE
     );
-  });
+
+    CREATE TABLE IF NOT EXISTS files (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      folder_id INTEGER REFERENCES folders(id) ON DELETE CASCADE,
+      thumbnail TEXT,
+      date TEXT NOT NULL,
+      duration REAL NOT NULL DEFAULT 0,
+      size INTEGER NOT NULL DEFAULT 0,
+      extension TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS windows (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT,
+      url TEXT,
+      preview TEXT,
+      date TEXT
+    );
+  `);
+
+  const thumbnails = toAbsolute(THUMBNAILS);
+  const {exists} = await FileSystem.getInfoAsync(thumbnails);
+  if (!exists) {
+    await FileSystem.makeDirectoryAsync(thumbnails, {intermediates: true});
+  }
 }

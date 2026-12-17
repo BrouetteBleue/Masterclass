@@ -7,14 +7,45 @@ import {
   Button,
   Modal,
   Dimensions,
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
-import * as FileSystem from 'expo-file-system';
-import Sound from 'react-native-sound';
+import * as FileSystem from 'expo-file-system/legacy';
 import {insertFile, fetchFiles} from '@/functions/Files';
 import {getFolderInfo} from '@/functions/Folders';
 import FileThumbnail from '@/components/FileThumnail';
 import PlayerBtn from '@/components/Buttons/PlayerBtn';
 import * as Thumb from 'expo-video-thumbnails';
+import {API_URL} from '@/utils/config';
+import {downloadMedia} from '@/functions/Download';
+import {getMediaDuration} from '@/utils/utils';
+import {ROOT, THUMBNAILS, toAbsolute} from '@/functions/paths';
+
+// file name without accents nor special characters
+const toFileName = (title: string) =>
+  title
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '') || 'media';
+
+// path that does not exist yet: name.ext, name(1).ext, name(2).ext...
+const getFreeName = async (
+  directory: string,
+  baseName: string,
+  extension: string,
+) => {
+  let name = baseName;
+  for (let i = 1; ; i++) {
+    const info = await FileSystem.getInfoAsync(
+      `${directory}${name}.${extension}`,
+    );
+    if (!info.exists) {
+      return name;
+    }
+    name = `${baseName}(${i})`;
+  }
+};
 
 export const DownloadModal = ({
   modalVisible,
@@ -22,243 +53,133 @@ export const DownloadModal = ({
   directoryModalVisible,
   setDirectoryModalVisible,
   mediaInfos,
-  uri,
 }: DLModal) => {
-  //   const [modalVisible, setModalVisible] = useState(false);
-  //   const [directoryModalVisible, setDirectoryModalVisible] = useState(false);
   const [folders, setFolders] = useState<FolderType[]>([]);
-  // const [mediaInfos, setMediaInfos] = useState({url: '', title: ''});
-  // const [isMessageProcessing, setIsMessageProcessing] = useState(false);
   const windowWidth = Dimensions.get('window').width;
   const [currentFolder, setCurrentFolder] = useState<FolderType | null>(null);
   const [finalTitle, setFinalTitle] = useState(mediaInfos.title);
+  const [isDownloading, setIsDownloading] = useState(false);
 
   const loadFolders = async (folderId: number | null) => {
     const fetchedFolders = await fetchFiles(folderId, 'folders');
     setFolders(fetchedFolders);
-
-    console.log('Dossiers:', fetchedFolders);
-    console.log('Dossier actuel:', currentFolder);
   };
 
   const handleFolderClick = async (folderId: number) => {
-    const folderInfo = await getFolderInfo(folderId);
-    setCurrentFolder({
-      id: folderId,
-      parentId: folderInfo.parent_id,
-      name: folderInfo.name,
-      path: folderInfo.path,
-      date: folderInfo.date,
-    });
-    await loadFolders(folderId);
+    setCurrentFolder(await getFolderInfo(folderId));
   };
 
   const handleBackClick = async () => {
-    if (currentFolder && currentFolder.parentId !== null) {
-      const parentFolderInfo = await getFolderInfo(currentFolder.parentId);
-      setCurrentFolder({
-        id: parentFolderInfo.id,
-        parentId: parentFolderInfo.parent_id,
-        name: parentFolderInfo.name,
-        path: parentFolderInfo.path,
-        date: parentFolderInfo.date,
-      });
-      await loadFolders(parentFolderInfo.id);
-    } else {
-      setCurrentFolder(null);
-      await loadFolders(null);
-    }
+    const parentId = currentFolder?.parent_id ?? null;
+    setCurrentFolder(parentId === null ? null : await getFolderInfo(parentId));
   };
 
   useEffect(() => {
     if (directoryModalVisible) {
-      currentFolder ? loadFolders(currentFolder.id) : loadFolders(null);
+      loadFolders(currentFolder?.id ?? null);
     }
   }, [directoryModalVisible, currentFolder]);
 
   const closeWebViewTransaction = () => {
     setDirectoryModalVisible(false);
     setModalVisible(false);
-    // setIsMessageProcessing(false);
   };
 
   const getMediaTitle = async (url: string) => {
     try {
       const response = await fetch(
-        `http://192.168.1.34:3000/getMediaInfo?url=${encodeURIComponent(url)}`,
+        `${API_URL}/getMediaInfo?url=${encodeURIComponent(url)}`,
       );
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
       const data = await response.json();
       return data.title;
     } catch (error) {
-      console.error('Error fetching media info:', error);
+      console.warn('Error fetching media info:', error);
       return null;
     }
   };
 
+  // use the title of the page until the server answers
   useEffect(() => {
-    if (modalVisible) {
-      const fetchTitle = async () => {
-        const fetchedTitle = await getMediaTitle(uri);
-        if (fetchedTitle) {
-          setFinalTitle(fetchedTitle);
-        }
-      };
-
-      const timeoutId = setTimeout(() => {
-        if (!finalTitle) {
-          setFinalTitle(mediaInfos.title);
-        }
-      }, 2000); // Délai de 2 secondes
-
-      fetchTitle();
-
-      return () => clearTimeout(timeoutId); // Nettoyage du timeout si le composant est démonté
+    if (!modalVisible) {
+      return;
     }
-  }, [modalVisible, uri, mediaInfos.title]);
+    let isCancelled = false;
+    setFinalTitle(mediaInfos.title);
+    getMediaTitle(mediaInfos.url).then(title => {
+      if (title && !isCancelled) {
+        setFinalTitle(title);
+      }
+    });
+    return () => {
+      isCancelled = true;
+    };
+  }, [modalVisible, mediaInfos]);
 
-  const handleDownload = async (url: string) => {
+  const getThumbnail = async (fileUri: string, name: string, time: number) => {
     try {
-      console.log(
-        'Téléchargement du média : ' + url + ' média : ' + finalTitle,
-      );
+      const {uri} = await Thumb.getThumbnailAsync(fileUri, {time});
+      const path = `${toAbsolute(THUMBNAILS)}${name}_${Date.now()}.jpg`;
+      await FileSystem.moveAsync({from: uri, to: path});
+      return path;
+    } catch (error) {
+      console.warn('Erreur en générant la miniature:', error);
+      return null;
+    }
+  };
 
-      const cleanedTitle = finalTitle.replace(/[^a-zA-Z0-9]/g, '');
+  const handleDownload = async () => {
+    const isAudio = mediaInfos.url.includes('soundcloud.com/'); // same rule as the server
+    const extension = isAudio ? 'mp3' : 'mp4';
+    const directory = currentFolder?.path ?? ROOT;
+    let fileUri: string | null = null;
 
-      let directory = currentFolder
-        ? currentFolder.path
-        : FileSystem.documentDirectory;
-
-      const isAudio =
-        url.includes('soundcloud') ||
-        url.endsWith('.mp3') ||
-        mediaInfos.url.includes('audio');
-      const extension = isAudio ? 'mp3' : 'mp4';
-
-      let fileUri = `${directory}${cleanedTitle}.${extension}`;
-
-      let counter = 1;
-      while (await FileSystem.getInfoAsync(fileUri).then(info => info.exists)) {
-        fileUri = `${directory}${cleanedTitle}(${counter}).${extension}`;
-        counter++;
-      }
-
-      const api = `http://192.168.1.34:3000/getVideoUrl?url=${encodeURIComponent(
-        mediaInfos.url,
-      )}`;
-      const downloadRes = await FileSystem.downloadAsync(api, fileUri);
-
-      console.log(`Fichier téléchargé et sauvegardé à ${downloadRes.uri}`);
-
-      if (isAudio) {
-        await convertMedia(downloadRes.uri, finalTitle, cleanedTitle);
-      }
-
-      let thumbnailPath = null;
-
-      try {
-        const {uri} = await Thumb.getThumbnailAsync(fileUri, {
-          time: 10000, // Par exemple, 10 secondes dans la vidéo
-        });
-
-        thumbnailPath = `${FileSystem.documentDirectory}thumbnails/${cleanedTitle}_thumb.jpg`;
-
-        await FileSystem.moveAsync({
-          from: uri,
-          to: thumbnailPath,
-        });
-
-        console.log('Miniature générée et sauvegardée à', thumbnailPath);
-      } catch (error) {
-        console.error('Erreur en générant la miniature:', error);
-      }
-
-      await insertFileInDatabase(
-        downloadRes.uri,
-        cleanedTitle,
-        thumbnailPath,
+    setIsDownloading(true);
+    try {
+      const name = await getFreeName(
+        directory,
+        toFileName(finalTitle),
         extension,
       );
+      fileUri = `${directory}${name}.${extension}`;
+
+      await downloadMedia(mediaInfos.url, fileUri);
+
+      const info = await FileSystem.getInfoAsync(fileUri);
+      const duration = await getMediaDuration(fileUri);
+      const thumbnail = isAudio
+        ? null
+        : await getThumbnail(
+            fileUri,
+            name,
+            Math.min(10000, Math.round(duration * 500)),
+          );
+
+      await insertFile({
+        name,
+        folder_id: currentFolder?.id ?? null,
+        thumbnail,
+        date: new Date().toISOString().split('T')[0],
+        duration,
+        size: info.exists ? info.size : 0,
+        extension,
+      });
 
       closeWebViewTransaction();
     } catch (error) {
-      console.error('Erreur lors du téléchargement:', error);
-    }
-  };
-
-  const insertFileInDatabase = async (
-    uri: string,
-    cleanedTitle: string,
-    thumbnailPath: string | null,
-    extension: string,
-  ) => {
-    try {
-      // Obtenir les informations du fichier
-      const fileInfo = await FileSystem.getInfoAsync(uri, {size: true});
-
-      if (fileInfo.exists && !fileInfo.isDirectory) {
-        const date = new Date().toISOString().split('T')[0];
-        const data: NewFile = {
-          name: cleanedTitle,
-          folder_id: currentFolder ? currentFolder.id : null,
-          thumbnail: thumbnailPath,
-          date: date,
-          duration: 0, // Ajoutée après la conversion si c'est un fichier audio
-          size: fileInfo.size,
-          extension: extension,
-        };
-
-        // Insérer les informations du fichier dans la base de données
-        await insertFile(data);
-        console.log('Fichier inséré');
-      } else {
-        console.log("Le fichier n'existe pas");
+      console.warn('Erreur lors du téléchargement:', error);
+      // don't keep a partial file or the error page of the server
+      if (fileUri) {
+        await FileSystem.deleteAsync(fileUri, {idempotent: true});
       }
-    } catch (error) {
-      console.error(
-        "Erreur lors de l'insertion du fichier dans la base de données:",
-        error,
+      Alert.alert(
+        'Téléchargement impossible',
+        error instanceof Error ? error.message : undefined,
       );
-    }
-  };
-
-  const convertMedia = async (
-    uri: string,
-    name: string,
-    cleanedTitle: string,
-  ) => {
-    try {
-      console.log('URI:', uri);
-      let sound = new Sound(uri, '', async error => {
-        if (error) {
-          console.log('Erreur lors du chargement du son:', error);
-          return;
-        }
-
-        // Obtention de la durée
-        let duration = sound.getDuration();
-        console.log('Durée:', duration);
-
-        // Mise à jour des informations du fichier dans la base de données avec la durée
-        await updateFileWithDuration(cleanedTitle, duration);
-      });
-    } catch (error) {
-      console.error('Erreur:', error);
-    }
-  };
-
-  const updateFileWithDuration = async (
-    cleanedTitle: string,
-    duration: number,
-  ) => {
-    try {
-      // Mise à jour de la durée dans la base de données
-      await updateFile(cleanedTitle, {duration: duration.toString()});
-      console.log('Durée mise à jour dans la base de données');
-    } catch (error) {
-      console.error(
-        'Erreur lors de la mise à jour de la durée dans la base de données:',
-        error,
-      );
+    } finally {
+      setIsDownloading(false);
     }
   };
 
@@ -285,7 +206,6 @@ export const DownloadModal = ({
             title="Fermer"
             onPress={() => {
               setModalVisible(false);
-              // setIsMessageProcessing(false);
             }}
           />
         </View>
@@ -322,6 +242,7 @@ export const DownloadModal = ({
                 </Text>
                 <TextInput
                   value={finalTitle}
+                  onChangeText={setFinalTitle}
                   style={{borderWidth: 2, width: 300}}
                 />
               </View>
@@ -376,9 +297,13 @@ export const DownloadModal = ({
               </View>
 
               <View>
-                <Pressable onPress={() => handleDownload(uri)}>
-                  <Text>Télécharger ici</Text>
-                </Pressable>
+                {isDownloading ? (
+                  <ActivityIndicator />
+                ) : (
+                  <Pressable onPress={handleDownload}>
+                    <Text>Télécharger ici</Text>
+                  </Pressable>
+                )}
                 <Pressable onPress={() => setDirectoryModalVisible(false)}>
                   <Text>Fermer</Text>
                 </Pressable>

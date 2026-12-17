@@ -1,4 +1,10 @@
-import React, {useState, useCallback, useContext, createContext} from 'react';
+import React, {
+  useState,
+  useCallback,
+  useContext,
+  createContext,
+  ReactNode,
+} from 'react';
 
 interface CurrentUrlContextType {
   currentUrl: string | null;
@@ -32,7 +38,7 @@ export const useCurrentUrl = () => {
 };
 
 // provider to wrap a component and provide the current url
-export const CurrentUrlProvider = ({children}) => {
+export const CurrentUrlProvider = ({children}: {children: ReactNode}) => {
   const [currentUrl, setCurrentUrl] = useState<string | null>(null);
   const [id, setId] = useState<number | null>(null);
   const [isAudio, setIsAudio] = useState<boolean>(false);

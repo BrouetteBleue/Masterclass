@@ -6,11 +6,9 @@ import {
   Image,
   Dimensions,
 } from 'react-native';
-import React, {useState, useEffect} from 'react';
+import React from 'react';
 import PlayBtn from '../assets/PlayBtn';
-import {getFolderInfo} from '@/functions/Folders';
-import {getThumbnail} from '@/functions/Files';
-import {isFile, getFileType} from '@/utils/utils';
+import {isFile, getFileType, getFileUri} from '@/utils/utils';
 import {FocussedFileType} from '@/utils/constants';
 
 interface FileThumbnailProps {
@@ -26,27 +24,19 @@ export default function FileThumbnail({
   onLongPress,
   onPressOut,
 }: FileThumbnailProps) {
-  // console.log('alaide ???' + data.name);
-  const [thumbnail, setThumbnail] = useState<{uri: string} | null>(null);
-  const [isLongPressed, setIsLongPressed] = useState(false);
-
-  const loadThumbnail = async (id: number) => {
-    try {
-      const thumb = await getThumbnail(id);
-      thumb
-        ? setThumbnail({uri: thumb})
-        : setThumbnail(require('@/assets/music.png'));
-    } catch (error) {
-      setThumbnail(require('@/assets/music.png'));
-      console.error('Erreur en récupérant la miniature:', error);
+  const getThumbnail = () => {
+    if (!isFile(data)) {
+      return require('@/assets/folder.png');
     }
+    return data.thumbnail
+      ? {uri: data.thumbnail}
+      : require('@/assets/music.png');
   };
+  const thumbnail = getThumbnail();
 
   const handleClick = () => {
     if (isFile(data)) {
-      let path: string;
-      path = data.folder_path + data.name + '.' + data.extension;
-      onSelect(data.id, path);
+      onSelect(data.id, getFileUri(data));
     } else {
       // if its a folder
       onSelect(data.id, data.name);
@@ -59,32 +49,11 @@ export default function FileThumbnail({
       fileType = getFileType(data.extension);
     }
     onLongPress(data, fileType);
-    setIsLongPressed(true);
   };
 
   const handlePressOut = () => {
-    setIsLongPressed(false);
     onPressOut();
   };
-
-  useEffect(() => {
-    console.log('data:', data);
-    if ('extension' in data) {
-      switch (data.extension) {
-        case 'mp4':
-          loadThumbnail(data.id);
-          break;
-        case 'mp3':
-          setThumbnail(require('@/assets/music.png'));
-          break;
-        default:
-          setThumbnail(null);
-          break;
-      }
-    } else {
-      setThumbnail(require('@/assets/folder.png'));
-    }
-  }, []);
 
   function formatSize(bytes: number, decimals = 2): string {
     if (bytes === 0) {
@@ -122,8 +91,8 @@ export default function FileThumbnail({
             flexShrink: 0,
             zIndex: 9999,
           },
-        ]}
-        children={({pressed}) => (
+        ]}>
+        {({pressed}) => (
           <View
             style={{
               alignItems: 'center',
@@ -181,7 +150,8 @@ export default function FileThumbnail({
               </>
             )}
           </View>
-        )}></Pressable>
+        )}
+      </Pressable>
     </>
   );
 }

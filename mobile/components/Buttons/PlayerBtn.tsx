@@ -8,6 +8,7 @@ interface PlayerBtnProps {
   onPress: () => void;
   viewBox?: string;
   size: number;
+  label?: string; // read by the screen readers
   [key: string]: any; // Pour les propriétés supplémentaires
 }
 
@@ -17,10 +18,16 @@ const PlayerBtn: React.FC<PlayerBtnProps> = ({
   onPress,
   viewBox,
   size,
+  label,
   ...restProps
 }) => {
   return (
-    <Pressable onPress={onPress}>
+    <Pressable
+      onPress={onPress}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({pressed}) => ({opacity: pressed ? 0.5 : 1})}>
       <Svg
         width={size}
         height={size}

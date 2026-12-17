@@ -1,4 +1,10 @@
-import React, {useState, useCallback, useContext, createContext} from 'react';
+import React, {
+  useState,
+  useCallback,
+  useContext,
+  createContext,
+  ReactNode,
+} from 'react';
 import {FocussedFileType} from '@/utils/constants';
 
 interface FocussedFileContextType {
@@ -31,7 +37,7 @@ export const useFocussedFile = () => {
   return useContext(FocussedFileContext);
 };
 
-export const FocussedFileProvider = ({children}) => {
+export const FocussedFileProvider = ({children}: {children: ReactNode}) => {
   const [focussedFile, setFocussedFile] = useState<
     FileType | FolderType | null
   >(null);

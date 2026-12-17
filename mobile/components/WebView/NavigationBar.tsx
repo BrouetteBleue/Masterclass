@@ -14,7 +14,7 @@ import {insertWindow} from '@/functions/Windows';
 import {getWindows} from '@/functions/Windows';
 
 interface windowItemProps {
-  item: Window;
+  item: BrowserWindow;
   index: number;
 }
 
@@ -26,10 +26,10 @@ export const NavigationBar = ({
   loadUrl,
 }: WVNavigationBar) => {
   const [showWindowsModal, setShowWindowsModal] = useState(false);
-  const [windows, setWindows] = useState<Window[]>([]);
+  const [windows, setWindows] = useState<BrowserWindow[]>([]);
 
   const addWindow = (url: string) => {
-    const newWindow: Window = {
+    const newWindow: BrowserWindow = {
       id: windows.length,
       name: 'test de zinzin',
       url,

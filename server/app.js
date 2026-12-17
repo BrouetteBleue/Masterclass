@@ -1,6 +1,7 @@
 const express = require('express');
 const fs = require('fs');
-const { exec } = require('child_process');
+const { execFile } = require('child_process');
+const { randomUUID } = require('crypto');
 // const https = require('https');
 const http = require('http');
 const cors = require('cors');
@@ -20,83 +21,151 @@ if (!fs.existsSync(downloadDirectory)) {
   fs.mkdirSync(downloadDirectory);  // Crée le dossier s'il n'existe pas
 }
 
-app.get('/getVideoUrl', (req, res) => {
-  const videoURL = req.query.url;
+// Sites depuis lesquels on accepte de télécharger (sous-domaines compris)
+const ALLOWED_SITES = [
+  'youtube.com',
+  'youtu.be',
+  'soundcloud.com',
+  'twitter.com',
+  'x.com',
+  'tiktok.com',
+];
 
-  console.log(`URL: ${videoURL}`);
+// Renvoie l'URL si elle vient d'un site autorisé, sinon null
+const parseMediaUrl = (value) => {
+  try {
+    const url = new URL(value);
+    const isAllowed = ALLOWED_SITES.some(
+      (site) => url.hostname === site || url.hostname.endsWith(`.${site}`),
+    );
+    return ['http:', 'https:'].includes(url.protocol) && isAllowed ? url : null;
+  } catch {
+    return null;
+  }
+};
 
-  if (!videoURL) {
-    return res.status(400).send('No URL provided');
+// Lance yt-dlp sans passer par un shell : l'URL ne peut jamais être interprétée
+// comme une commande, et "--" empêche qu'elle soit lue comme une option
+const runYtDlp = (args, url) =>
+  new Promise((resolve, reject) => {
+    execFile(
+      'yt-dlp',
+      ['--no-playlist', '--no-update', '--js-runtimes', 'node', ...args, '--', url.href],
+      { env: { ...process.env, PYTHONIOENCODING: 'utf-8' } },
+      (error, stdout, stderr) => {
+        if (stderr) {
+          console.warn(stderr.trim()); // souvent de simples avertissements
+        }
+        error ? reject(error) : resolve(stdout.trim());
+      },
+    );
+  });
+
+// H.264 + AAC en priorité : ce sont les formats lus par tous les téléphones
+const VIDEO_FORMAT = [
+  'bestvideo[height<=720][vcodec^=avc1]+bestaudio[ext=m4a]',
+  'best[height<=720][vcodec^=avc1]',
+  'bestvideo[height<=720]+bestaudio',
+  'best',
+].join('/');
+
+// Un téléchargement peut durer plusieurs minutes, plus longtemps qu'une requête
+// ne peut rester ouverte. Il se fait donc en trois temps :
+//   POST /downloads?url=...    lance le téléchargement et renvoie son id
+//   GET  /downloads/:id        renvoie son état : pending, ready ou error
+//   GET  /downloads/:id/file   envoie le fichier, puis le supprime du serveur
+const downloads = new Map();
+const DOWNLOAD_LIFETIME = 60 * 60 * 1000; // 1 h pour venir chercher le fichier
+
+// Supprime le fichier et les éventuels morceaux laissés par un échec
+const removeFiles = (id) => {
+  for (const name of fs.readdirSync(downloadDirectory)) {
+    if (name.startsWith(id)) {
+      fs.rmSync(path.join(downloadDirectory, name), { force: true });
+    }
+  }
+};
+
+const startDownload = async (id, url) => {
+  const download = { status: 'pending', filePath: null };
+  downloads.set(id, download);
+
+  const output = ['-o', path.join(downloadDirectory, `${id}.%(ext)s`), '--print', 'after_move:filepath'];
+  const isAudio = url.hostname.endsWith('soundcloud.com');
+
+  try {
+    download.filePath = await runYtDlp(
+      isAudio
+        ? ['-f', 'bestaudio', '--extract-audio', '--audio-format', 'mp3', ...output]
+        : ['-f', VIDEO_FORMAT, '--merge-output-format', 'mp4', ...output],
+      url,
+    );
+    download.status = 'ready';
+  } catch (error) {
+    console.error(`Error: ${error.message}`);
+    download.status = 'error';
+    removeFiles(id);
   }
 
-  // Fonction pour tronquer le nom à 25 caractères
-  const truncateTitle = `%(title).25s`;
+  setTimeout(() => {
+    downloads.delete(id);
+    removeFiles(id);
+  }, DOWNLOAD_LIFETIME).unref();
+};
 
-  // Construire le chemin complet pour stocker le fichier téléchargé
-  const outputFileTemplate = path.join(downloadDirectory, `${truncateTitle}.%(ext)s`);
+app.post('/downloads', (req, res) => {
+  const url = parseMediaUrl(req.query.url);
+  if (!url) {
+    return res.status(400).send('Invalid URL');
+  }
+  console.log(`POST /downloads ${url.href}`);
 
-  // Construire la commande en fonction du type de média
-  const command = videoURL.includes('soundcloud.com/')
-    ? `yt-dlp -f bestaudio --extract-audio --audio-format mp3 --restrict-filenames -o "${outputFileTemplate}" --print after_move:filepath ${videoURL}`
-    : `yt-dlp -f "bestvideo[height<=720]+bestaudio[ext=m4a]/mp4" --restrict-filenames -o "${outputFileTemplate}" --print after_move:filepath ${videoURL}`;
+  // Un id unique évite que deux téléchargements simultanés se mélangent
+  const id = randomUUID();
+  startDownload(id, url);
+  res.status(202).json({ id });
+});
 
-  exec(command, (error, stdout, stderr) => {
+app.get('/downloads/:id', (req, res) => {
+  const download = downloads.get(req.params.id);
+  if (!download) {
+    return res.status(404).send('Unknown download');
+  }
+  res.json({ status: download.status });
+});
+
+app.get('/downloads/:id/file', (req, res) => {
+  const { id } = req.params;
+  const download = downloads.get(id);
+  if (download?.status !== 'ready') {
+    return res.status(404).send('File not ready');
+  }
+
+  res.download(download.filePath, (error) => {
     if (error) {
-      console.error(`Error: ${error.message}`);
-      return res.status(500).send('Error getting video URL');
+      // Le fichier est gardé jusqu'à son expiration : l'app peut réessayer
+      console.error(`Error sending file: ${error.message}`);
+      return;
     }
-    if (stderr) {
-      console.error(`stderr: ${stderr}`);
-    }
-
-    // La sortie contient maintenant uniquement le chemin du fichier
-    const filePath = stdout.trim();
-
-    console.log(`Fichier téléchargé : ${filePath}`);
-    if (!filePath || !fs.existsSync(filePath)) {
-      return res.status(500).send('Error finding downloaded file');
-    }
-
-    // Envoyer le fichier téléchargé au client
-    res.download(path.resolve(filePath), path.basename(filePath), (err) => {
-      if (err) {
-        console.error(`Error sending file: ${err.message}`);
-        return res.status(500).send('Error sending file');
-      }
-      console.log(`Fichier envoyé : ${filePath}`);
-
-      // Supprimer le fichier après l'envoi
-      fs.unlink(filePath, (err) => {
-        if (err) {
-          console.error(`Error deleting file: ${err.message}`);
-        } else {
-          console.log(`Fichier supprimé : ${filePath}`);
-        }
-      });
-    });
+    downloads.delete(id);
+    removeFiles(id);
   });
 });
 
+app.get('/getMediaInfo', async (req, res) => {
+  const url = parseMediaUrl(req.query.url);
+  if (!url) {
+    return res.status(400).send('Invalid URL');
+  }
+  console.log(`GET /getMediaInfo ${url.href}`);
 
-app.get('/getMediaInfo', (req, res) => {
-    console.log('GET /getMediaInfo');
-    const url = req.query.url;
-    exec(`yt-dlp --dump-json ${url}`, (error, stdout, stderr) => {
-      if (error) {
-        console.error(`Error: ${error.message}`);
-        return res.status(500).send('Server Error');
-      }
-      if (stderr) {
-        console.error(`Stderr: ${stderr}`);
-        return res.status(500).send('Server Error');
-      }
-      const mediaInfo = JSON.parse(stdout);
-      res.json({
-        title: mediaInfo.title,
-        // tu peux ajouter d'autres métadonnées ici si nécessaire
-      });
-    });
-  });
+  try {
+    res.json({ title: await runYtDlp(['--print', 'title'], url) });
+  } catch (error) {
+    console.error(`Error: ${error.message}`);
+    res.status(500).send('Server Error');
+  }
+});
 
 app.get('/', (req, res) => {
     res.send('Hello World');

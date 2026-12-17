@@ -1,15 +1,16 @@
-import React, {useState, useEffect, useRef, useCallback} from 'react';
+import React, {useState} from 'react';
 import {
   View,
   Text,
   Pressable,
+  Alert,
   TouchableOpacity,
   StyleSheet,
   Dimensions,
   TextInput,
 } from 'react-native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
-import {useNavigation} from '@react-navigation/native';
+import {StackActions} from '@react-navigation/native';
 import {FileExplorerStack} from '@/screens/HomeScreen';
 import WebScreen from '@/screens/WebScreen';
 import PlayerBtn from '@/components/Buttons/PlayerBtn';
@@ -20,9 +21,9 @@ import {useRefreshContext} from '@/hooks/useRefreshHomeContext';
 const screenHeight = Dimensions.get('screen').height;
 
 type RootTabParamList = {
-  Home: String;
-  Profile: String;
-  Settings: String;
+  Home: undefined;
+  Profile: undefined;
+  Settings: undefined;
 };
 
 interface MenuOptionProps {
@@ -34,12 +35,12 @@ interface MenuOptionProps {
 interface MenuOverlayProps {
   visible: boolean;
   onClose: () => void;
-  createFolder?: () => void;
+  createFolder: () => void;
 }
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
 
-const HeaderButton = ({onOpen}) => {
+const HeaderButton = ({onOpen}: {onOpen: () => void}) => {
   return (
     <PlayerBtn
       onPress={onOpen}
@@ -89,18 +90,11 @@ const MenuOverlay = ({visible, onClose, createFolder}: MenuOverlayProps) => {
   );
 };
 
-const ModalCreateDirectory = ({onClose}) => {
+const ModalCreateDirectory = ({onClose}: {onClose: () => void}) => {
   const {folderId} = useNavigationContext();
   const [folderName, setFolderName] = useState('');
   const {triggerRefresh} = useRefreshContext();
   console.log('id du dossier de création : ' + folderId);
-  // autofocus on input
-  const inputRef = useRef(null);
-  useEffect(() => {
-    if (inputRef.current) {
-      inputRef.current.focus();
-    }
-  }, []);
 
   // async function to handle Create button cause onPress can't be a promise
   const handleCreatePress = async () => {
@@ -111,7 +105,11 @@ const ModalCreateDirectory = ({onClose}) => {
       // if good close modal
       onClose();
     } catch (error) {
-      console.error(error);
+      console.log(error);
+      Alert.alert(
+        'Création impossible',
+        error instanceof Error ? error.message : undefined,
+      );
     }
   };
 
@@ -141,7 +139,7 @@ const ModalCreateDirectory = ({onClose}) => {
           Créer un dossier
         </Text>
         <TextInput
-          ref={inputRef}
+          autoFocus={true}
           onChangeText={setFolderName}
           placeholder="Nom du dossier"
           style={{
@@ -226,24 +224,22 @@ export const BottomTab = () => {
   );
 };
 
-const BackButton = ({navigation}) => {
-  const {setFolderId} = useNavigationContext();
-
+const BackButton = ({navigation}: {navigation: any}) => {
+  // `navigation` est celle des onglets : il faut viser la pile de dossiers
+  // et son écran ouvert, sinon aucun navigateur ne traite le retour.
+  // Le titre et le dossier courant sont mis à jour par HomeScreen au focus.
   const handleGoBack = () => {
-    // search in the first route of the stack (FileExplorer) the current folder id stored when a folder is clicked in state => routes (those are the nested screens in the stack navigator) => params => folder
-    const currentFolderId =
-      navigation.getState().routes[0].state.routes[
-        navigation.getState().routes[0].state.index - 1
-      ].params.folder;
+    const stackState = navigation
+      .getState()
+      .routes.find((route: {name: string}) => route.name === 'Home')?.state;
 
-    if (currentFolderId) {
-      setFolderId(currentFolderId || null);
-      console.log('Previous Route Params:', currentFolderId);
-    } else {
-      setFolderId(null); // Si à la racine ou pas de params
+    if (stackState?.index > 0) {
+      navigation.dispatch({
+        ...StackActions.pop(),
+        source: stackState.routes[stackState.index].key,
+        target: stackState.key,
+      });
     }
-
-    navigation.goBack();
   };
 
   return (

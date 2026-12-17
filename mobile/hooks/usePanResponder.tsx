@@ -1,442 +1,282 @@
-import {useState, useRef} from 'react';
-import {Animated, PanResponder, Dimensions} from 'react-native';
-import {ResizeMode} from 'expo-av';
+import {useMemo, useRef, useState} from 'react';
+import {Animated, Easing, PanResponder} from 'react-native';
+import type {VideoContentFit} from 'expo-video';
 import {EventRegister} from 'react-native-event-listeners';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {useMediaPlayer} from '@/hooks/useMediaPlayer';
+import {
+  useSafeAreaFrame,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
+
+const TAB_BAR_HEIGHT = 49; // default height of the bottom tabs, without the safe area
+const VIDEO_RATIO = 16 / 9;
+const MARGIN = 10; // space around the reduced player
+const MINI_RADIUS = 12; // rounded corners of the reduced player
+const DURATION = 250;
+
+const TAP_DISTANCE = 10; // below this distance the gesture is a tap
+const FLICK_SPEED = 0.5; // above this speed (dp/ms) the direction is enough, whatever the distance
+const SPEED_WINDOW = 100; // the speed is measured on the last milliseconds of the gesture
+const SWITCH_RATIO = 0.25; // part of the way to go before the player opens, reduces or closes
+
+const clamp = (value: number, min: number, max: number) =>
+  Math.min(Math.max(value, min), max);
 
 interface PanResponderProps {
-  currentUrl: string;
   mediaControlVisible: (value: boolean) => void;
 }
 
-export const usePanResponder = ({
-  currentUrl,
-  mediaControlVisible,
-}: PanResponderProps) => {
-  const panX = useRef(new Animated.Value(0)).current;
-  const panY = useRef(new Animated.Value(0)).current;
-  const listOpacity = useRef(new Animated.Value(1)).current;
+// Sizes and positions of the player, computed from the space really available
+const usePlayerLayout = () => {
+  const frame = useSafeAreaFrame();
+  const insets = useSafeAreaInsets();
+  const width = frame.width - insets.left - insets.right;
+  const height = frame.height - insets.top - insets.bottom;
+
+  return useMemo(() => {
+    // on wide screens (tablet, landscape) the list keeps half of the height
+    const naturalHeight = width / VIDEO_RATIO;
+    const videoHeight = Math.min(naturalHeight, height / 2);
+
+    const miniWidth = clamp(Math.min(width, height) * 0.3, 160, 260);
+    const miniHeight = miniWidth / VIDEO_RATIO;
+    const miniY = Math.max(height - TAB_BAR_HEIGHT - miniHeight - MARGIN, 1);
+
+    return {
+      screenWidth: frame.width,
+      width,
+      videoHeight,
+      isVideoCropped: videoHeight < naturalHeight,
+      miniWidth,
+      miniHeight,
+      miniX: width - miniWidth - MARGIN,
+      miniY,
+      // distance between the centers of the two positions: the player stays
+      // under the finger on every screen
+      travel: Math.max(miniY + (miniHeight - videoHeight) / 2, 1),
+    };
+  }, [frame.width, width, height]);
+};
+
+export const usePanResponder = ({mediaControlVisible}: PanResponderProps) => {
+  const layout = usePlayerLayout();
+  const layoutRef = useRef(layout); // the pan responder is created only once
+  layoutRef.current = layout;
+
+  // 0: player open at the top, 1: player reduced at the bottom.
+  // Everything vertical is derived from this value.
+  const progress = useRef(new Animated.Value(0)).current;
+  const swipeX = useRef(new Animated.Value(0)).current; // horizontal move of the reduced player
   const opacity = useRef(new Animated.Value(1)).current;
-  const backgroundOpacity = useRef(new Animated.Value(0.8)).current;
-  const {
-    width: windowWidth,
-    height: windowHeight,
-    scale,
-  } = Dimensions.get('window');
-  const VideoHeight = windowHeight * 0.28; // TODO varie en fonction de la taille de l'écran
-  const boxHeight = useRef(new Animated.Value(VideoHeight)).current;
-  const boxWidth = useRef(new Animated.Value(windowWidth)).current;
+
   const [isAtBottom, setIsAtBottom] = useState(false);
-  const isBottom = useRef(false); // flag for the animation
-  const {stopMedia} = useMediaPlayer(currentUrl);
+  const isBottom = useRef(false); // same as isAtBottom, but known before the end of the animation
 
-  const calculateGap = (scale: number) => {
-    // Ajoutons des points de référence spécifiques
-    if (scale <= 2.65) return 0.8;
-    if (scale >= 3.5) return 0.82;
+  const startProgress = useRef(0);
+  // distance covered before the pan responder takes the gesture: React Native
+  // restarts dx and dy from 0 at that moment
+  const missed = useRef({dx: 0, dy: 0});
+  // last positions of the finger. vx and vy of React Native only compare the last
+  // two, and Android can make the very last one go backwards
+  const samples = useRef<{time: number; dx: number; dy: number}[]>([]);
+  const lockedDirection = useRef<'vertical' | 'horizontal' | null>(null);
 
-    // Gestion spécifique pour la valeur à 2.75
-    if (scale >= 2.75 && scale < 3) return 0.785;
+  const animatedStyles = useMemo(() => {
+    const between = (open: number, reduced: number) =>
+      progress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [open, reduced],
+        extrapolate: 'clamp',
+      });
 
-    // Interpolation entre les deux points pour les scales entre 2.65 et 2.75
-    if (scale > 2.65 && scale < 2.75) {
-      const minScale = 2.65;
-      const maxScale = 2.75;
-      const minGap = 0.8;
-      const maxGap = 0.785;
-      return (
-        minGap +
-        ((scale - minScale) / (maxScale - minScale)) * (maxGap - minGap)
-      );
-    }
+    return {
+      panX: Animated.add(between(0, layout.miniX), swipeX),
+      panY: between(0, layout.miniY),
+      boxHeight: between(layout.videoHeight, layout.miniHeight),
+      boxWidth: between(layout.width, layout.miniWidth),
+      boxRadius: between(0, MINI_RADIUS),
+      backgroundOpacity: between(0.8, 0),
+      listOpacity: progress.interpolate({
+        inputRange: [0, 0.7],
+        outputRange: [1, 0],
+        extrapolate: 'clamp',
+      }),
+    };
+  }, [layout, progress, swipeX]);
 
-    // Interpolation entre les points pour les scales entre 2.75 et 3.5
-    if (scale >= 3 && scale < 3.5) {
-      const minScale = 3;
-      const maxScale = 3.5;
-      const minGap = 0.785;
-      const maxGap = 0.82;
-      return (
-        minGap +
-        ((scale - minScale) / (maxScale - minScale)) * (maxGap - minGap)
-      );
-    }
-
-    return 0.8; // Valeur par défaut
-  };
-  const gap = calculateGap(scale);
-  // console.log('scale', scale);
-
-  const targetValues = {
-    x: windowWidth - 170,
-    y: windowHeight * gap,
-    h: 90,
-    w: 160,
-  };
-
-  const [videoResizeMode, setVideoResizeMode] = useState<ResizeMode>(
-    ResizeMode.COVER,
-  );
-  const oldGestureY = useRef(0);
-  const initialVals = useRef({
-    x: 0,
-    y: 0,
-    height: VideoHeight,
-    width: windowWidth,
-  });
-  const lockedDirection = useRef<string | null>(null);
-  let initialX = 0;
-  let initialY = 0;
-  let initialHeight: number;
-  let initialWidth: number;
-  let tapGesture = false;
+  const videoResizeMode: VideoContentFit =
+    isAtBottom || !layout.isVideoCropped ? 'cover' : 'contain';
 
   const resetAnimation = () => {
-    panX.setValue(0);
-    panY.setValue(0);
-    boxHeight.setValue(VideoHeight);
-    boxWidth.setValue(windowWidth);
+    progress.stopAnimation();
+    progress.setValue(0);
+    swipeX.setValue(0);
     opacity.setValue(1);
-    listOpacity.setValue(1);
-    backgroundOpacity.setValue(0.8);
     isBottom.current = false;
-    initialVals.current = {
-      x: 0,
-      y: 0,
-      height: VideoHeight,
-      width: windowWidth,
-    };
     setIsAtBottom(false);
   };
 
-  const close = () => {
-    console.log('close');
-    stopMedia();
-    EventRegister.emit('closeMediaPlayer', true);
+  const moveTo = (position: 'top' | 'bottom') => {
+    const toBottom = position === 'bottom';
+    isBottom.current = toBottom;
+    if (!toBottom) {
+      setIsAtBottom(false);
+    }
+
+    Animated.parallel(
+      [
+        {value: progress, toValue: toBottom ? 1 : 0},
+        {value: swipeX, toValue: 0},
+        {value: opacity, toValue: 1},
+      ].map(({value, toValue}) =>
+        Animated.timing(value, {
+          toValue,
+          duration: DURATION,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: false,
+        }),
+      ),
+    ).start(({finished}) => {
+      // not finished: the user caught the player during the animation
+      if (finished && toBottom) {
+        setIsAtBottom(true);
+      }
+    });
   };
 
-  const mooveAnimation = (
-    gestureY: number,
-    initialH: number,
-    initialW: number,
-    direction: string,
-  ): void => {
-    let deltaY: number = gestureY * 1.45; // values for the position of the block when is mooving (may depend of the device)
-    let deltaX: number = deltaY;
-    let newHeight: number;
-    let newWidth: number;
-    const maxY = targetValues.x; // max position of the bloc to remove the "bottom" flag
+  // send the player to the bottom without a gesture
+  const minimise = () => moveTo('bottom');
 
-    // set the limits
-    let targetY: number;
-    let targetX: number;
-
-    // if the block is mooving down, decrease the size of the block
-    if (deltaY >= 0) {
-      // set the limits
-      targetY = initialY + deltaY * 0.8;
-      targetX = initialX + deltaX * 0.35;
-      newHeight = Math.max(90, initialH - deltaX * 0.198);
-      newWidth = Math.max(160, initialW - deltaX * 0.35);
-    } else {
-      // else increase the size of the block
-      targetY = initialY + deltaY * 0.8;
-      targetX = initialX + deltaX * 0.28;
-      newHeight = Math.min(VideoHeight, initialH - deltaX * 0.165);
-      newWidth = Math.min(windowWidth, initialW - deltaX * 0.295);
-    }
-
-    targetY = Math.min(Math.max(targetY, 0), targetValues.y); // position for iphone 11
-    targetX = Math.min(Math.max(targetX, 0), targetValues.x);
-
-    if (newHeight >= VideoHeight) {
-      setVideoResizeMode(ResizeMode.COVER);
-    } else {
-      setVideoResizeMode(ResizeMode.CONTAIN);
-    }
-
-    if (targetY >= maxY) {
-      isBottom.current = false;
-      setIsAtBottom(false); // fix le cancel de mouvement si il va pas asser loing
-    }
-
-    //  console.log("initialH", initialH, "initialW", initialW, "initialY", initialY, "initialX", initialX, "deltaY", deltaY, "deltaX", deltaX, "newHeight", newHeight, "newWidth", newWidth, "targetY", targetY, "targetX", targetX, "isBottom", isBottom.current, "maxY", maxY);
-    // console.log('newHeight', newHeight, 'newWidth', newWidth);
-
-    // set the new values at each frame
-    boxHeight.setValue(newHeight);
-    boxWidth.setValue(newWidth);
-    panY.setValue(targetY);
-    panX.setValue(targetX);
-
-    if (direction === 'vertical') {
-      if (
-        (initialH >= targetValues.y && gestureY < 0) ||
-        (initialH <= 100 && gestureY > 0)
-      ) {
-        return;
-      }
-
-      let opacity = 0;
-
-      // quand gesture est plus grand que l'ancien = on descend
-      if (oldGestureY.current < gestureY) {
-        if (initialY === 0) {
-          opacity = 1 - Math.abs(gestureY) / windowWidth;
-        } else {
-          opacity = 0 + Math.abs(gestureY) / windowWidth;
-        }
-      } else if (oldGestureY.current > gestureY) {
-        if (initialY === targetValues.y) {
-          opacity = 0 + Math.abs(gestureY) / windowWidth;
-        } else {
-          opacity = 1 - Math.abs(gestureY) / windowWidth;
-        }
-      }
-      opacity = Math.max(0, Math.min(1, opacity));
-      listOpacity.setValue(opacity);
-      backgroundOpacity.setValue(opacity / 2);
-    }
+  // move the reduced player out of the screen, then unmount it, which stops the media
+  const close = (side: 1 | -1) => {
+    Animated.parallel([
+      Animated.timing(swipeX, {
+        toValue: side * layoutRef.current.screenWidth,
+        duration: DURATION,
+        useNativeDriver: false,
+      }),
+      Animated.timing(opacity, {
+        toValue: 0,
+        duration: DURATION,
+        useNativeDriver: false,
+      }),
+    ]).start(() => EventRegister.emit('closeMediaPlayer', true));
   };
+
+  const getSpeed = (time: number, dx: number, dy: number) => {
+    const first = samples.current.find(
+      sample => time - sample.time <= SPEED_WINDOW,
+    );
+    if (!first) {
+      return {vx: 0, vy: 0}; // the finger stopped before leaving the screen
+    }
+    const duration = Math.max(time - first.time, 16);
+    return {vx: (dx - first.dx) / duration, vy: (dy - first.dy) / duration};
+  };
+
+  const progressFor = (dy: number) =>
+    clamp(startProgress.current + dy / layoutRef.current.travel, 0, 1);
 
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => {
-        // console.log("onStartShouldSetPanResponder");
-        tapGesture = true; // if the user touches the block, it's a tap gesture
+        missed.current = {dx: 0, dy: 0};
         mediaControlVisible(false);
         return true;
       },
-      onMoveShouldSetPanResponder: () => {
-        // console.log("onMoveShouldSetPanResponder");
-        tapGesture = false; // if the user moves the block, it's a drag gesture, not a tap
-        mediaControlVisible(false);
-        return true;
-      },
-      onPanResponderMove: (_, gestureState) => {
-        // if the block is at the bottom , lock the direction of the gesture
-        if (!lockedDirection.current) {
-          if (Math.abs(gestureState.dy) > Math.abs(gestureState.dx)) {
-            lockedDirection.current = 'vertical';
-          } else {
-            lockedDirection.current = 'horizontal';
-          }
+      // let the buttons of the player receive the taps that are not perfectly still
+      onMoveShouldSetPanResponder: (_, {dx, dy}) => {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < TAP_DISTANCE) {
+          return false;
         }
+        missed.current = {dx, dy};
+        mediaControlVisible(false);
+        return true;
+      },
+      onPanResponderTerminationRequest: () => false,
 
-        // if the block is at the bottom
-        if (isBottom.current) {
-          // if the direction is horizontal, move the block horizontally and fade it out
-          if (lockedDirection.current === 'horizontal') {
-            panX.setValue(initialX + gestureState.dx);
-            let newOpacity = 1 - Math.abs(gestureState.dx) / windowWidth;
-            newOpacity = Math.max(0, Math.min(1, newOpacity)); // Limiter entre 0 et 1
-            opacity.setValue(newOpacity);
-          } else {
-            // else moove to the top
-            mooveAnimation(
-              gestureState.dy,
-              initialHeight,
-              initialWidth,
-              lockedDirection.current,
-            );
+      onPanResponderGrant: ({nativeEvent}) => {
+        samples.current = [{time: nativeEvent.timestamp, ...missed.current}];
+        lockedDirection.current = null;
+        startProgress.current = isBottom.current ? 1 : 0;
+        // the player can be caught during its animation
+        progress.stopAnimation(value => {
+          startProgress.current = value;
+        });
+      },
 
-            oldGestureY.current = gestureState.dy;
-          }
-        } else {
-          // Disable the vertical gesture if the block is at the top
-          if (
-            (initialY >= targetValues.y && gestureState.dy > 0) ||
-            (initialHeight <= 100 && gestureState.dy > 0)
-          ) {
+      onPanResponderMove: ({nativeEvent}, gesture) => {
+        const dx = gesture.dx + missed.current.dx;
+        const dy = gesture.dy + missed.current.dy;
+        samples.current = [
+          ...samples.current.slice(-20),
+          {time: nativeEvent.timestamp, dx, dy},
+        ];
+        if (!lockedDirection.current) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) < TAP_DISTANCE) {
             return;
           }
+          // only the reduced player can move horizontally
+          const isHorizontal = isBottom.current && Math.abs(dx) >= Math.abs(dy);
+          lockedDirection.current = isHorizontal ? 'horizontal' : 'vertical';
+          if (!isHorizontal) {
+            setIsAtBottom(false); // displays the list again
+          }
+        }
 
-          mooveAnimation(
-            gestureState.dy,
-            initialHeight,
-            initialWidth,
-            lockedDirection.current,
+        if (lockedDirection.current === 'horizontal') {
+          swipeX.setValue(dx);
+          opacity.setValue(
+            clamp(1 - Math.abs(dx) / layoutRef.current.width, 0, 1),
           );
-
-          oldGestureY.current = gestureState.dy;
+        } else {
+          progress.setValue(progressFor(dy));
         }
       },
-      // When the user touches the block set the initial values
-      onPanResponderGrant: () => {
-        const {x, y, height, width} = initialVals.current;
-        initialX = x;
-        initialY = y;
-        initialHeight = height;
-        initialWidth = width;
-        lockedDirection.current = null; // reset the locked direction
-      },
 
-      // When the user releases the block
-      onPanResponderRelease: (_, gestureState) => {
-        // if the block is at the bottom and the direction is horizontal AND the distance was more than 100 px => close the block
-        if (isBottom.current && Math.abs(gestureState.dx) > 100) {
-          Animated.parallel([
-            Animated.timing(panX, {
-              toValue: gestureState.dx > 0 ? windowWidth : -windowWidth, // move the block out of the screen
-              duration: 300,
-              useNativeDriver: false,
-            }),
-            Animated.timing(opacity, {
-              toValue: 0, // fade out the block
-              duration: 300,
-              useNativeDriver: false,
-            }),
-          ]).start(() => {
-            close(); // reset the selected video url
-            // EventRegister.removeAllListeners();
-          });
+      onPanResponderRelease: ({nativeEvent}, gesture) => {
+        const dx = gesture.dx + missed.current.dx;
+        const dy = gesture.dy + missed.current.dy;
+        const {vx, vy} = getSpeed(nativeEvent.timestamp, dx, dy);
+        // tap: opens the reduced player
+        if (!lockedDirection.current) {
+          moveTo('top');
           return;
         }
 
-        // if the block is at the bottom and the direction is horizontal AND the distance was less than 100 px => reset the block to initial bottom position
-        else if (isBottom.current && Math.abs(gestureState.dx) < 100) {
-          // Reset opacity
-          opacity.setValue(1);
-
-          // set the block to initial bottom position
-          panX.setValue(initialVals.current.x);
-          panY.setValue(initialVals.current.y);
-          boxHeight.setValue(initialVals.current.height);
-          boxWidth.setValue(initialVals.current.width);
+        if (lockedDirection.current === 'horizontal') {
+          const isFlick = Math.abs(vx) > FLICK_SPEED && vx * dx > 0;
+          const isFar = Math.abs(dx) > layoutRef.current.width * SWITCH_RATIO;
+          if (isFlick || isFar) {
+            close(dx > 0 ? 1 : -1);
+          } else {
+            moveTo('bottom');
+          }
+          return;
         }
 
-        // let currentX = (panX as any)._value;
-        let currentY = (panY as any)._value;
-        let currentHeight = (boxHeight as any)._value;
-        let currentWidth = (boxWidth as any)._value;
-
-        // initialHeight = currentHeight;
-        // initialWidth = currentWidth;
-
-        const threshold = 200; // minimal distance to trigger animation
-
-        let targetX = initialX; // target values for animation transition (reset to initial values by default)
-        let targetY = initialY;
-        let targetHeight = initialHeight;
-        let targetWidth = initialWidth;
-        // let targetWidth = targetHeight * (initialWidth / initialHeight);
-
-        // if the gesture is a tap and the block is at the bottom of the screen, move it to the top
-        if (tapGesture && initialY === targetValues.y) {
-          // console.log("currentY", currentY, "threshold", threshold , "initialY", initialY, "currentY - initialY", currentY - 100);
-          targetY = 0;
-          targetX = 0;
-          targetHeight = VideoHeight;
-          targetWidth = windowWidth;
-          Animated.timing(backgroundOpacity, {
-            toValue: 0.8,
-            duration: 300,
-            useNativeDriver: false,
-          }).start();
-          Animated.timing(listOpacity, {
-            toValue: 1,
-            duration: 300,
-            useNativeDriver: false,
-          }).start();
+        if (Math.abs(vy) > FLICK_SPEED) {
+          moveTo(vy > 0 ? 'bottom' : 'top');
+          return;
         }
+        const limit = isBottom.current ? 1 - SWITCH_RATIO : SWITCH_RATIO;
+        moveTo(progressFor(dy) > limit ? 'bottom' : 'top');
+      },
 
-        // Animation down values
-        if (initialY === 0 && currentY > threshold) {
-          console.log('currentY', currentY, 'initialY', initialY);
-          targetY = targetValues.y;
-          targetX = targetValues.x;
-          targetHeight = 90; // need tests on different devices to find the correct value
-          targetWidth = 160; // need tests on different devices to find the correct value
-        }
-        // Anivmation up values
-        if (
-          !tapGesture &&
-          initialY === targetValues.y &&
-          currentY < initialY - threshold
-        ) {
-          //  console.log("currentY", currentY, "initialY", initialY, "gestureState.dy", gestureState.dy, "panY", (panY as any)._value);
-          targetY = 0;
-          targetX = 0;
-          targetHeight = VideoHeight;
-          targetWidth = windowWidth;
-          Animated.timing(backgroundOpacity, {
-            toValue: 0.8,
-            duration: 300,
-            useNativeDriver: false,
-          }).start();
-
-          Animated.timing(listOpacity, {
-            toValue: 1,
-            duration: 300,
-            useNativeDriver: false,
-          }).start();
-        }
-
-        // if the block is at the bottom, set the flag to true
-        if (targetY >= 500) {
-          isBottom.current = true;
-          setTimeout(() => {
-            setIsAtBottom(true);
-          }, 300);
-        } else {
-          isBottom.current = false;
-          setIsAtBottom(false);
-        }
-
-        if (initialY === 90 && currentY > threshold) {
-          opacity.setValue(0);
-          listOpacity.setValue(0);
-          backgroundOpacity.setValue(0);
-        }
-
-        if (initialX === 0 && currentY < threshold) {
-          opacity.setValue(1);
-          listOpacity.setValue(1);
-          backgroundOpacity.setValue(0.8);
-        }
-
-        // Animation up or down with size change
-        Animated.parallel([
-          Animated.spring(panX, {
-            toValue: targetX,
-            useNativeDriver: false,
-          }),
-          Animated.spring(panY, {
-            toValue: targetY,
-            useNativeDriver: false,
-          }),
-          Animated.spring(boxHeight, {
-            toValue: targetHeight,
-            useNativeDriver: false,
-          }),
-          Animated.spring(boxWidth, {
-            toValue: targetWidth,
-            useNativeDriver: false,
-          }),
-        ]).start();
-        initialVals.current = {
-          x: targetX,
-          y: targetY,
-          height: targetHeight,
-          width: targetWidth,
-        };
+      // the system took the gesture: go back to the previous position
+      onPanResponderTerminate: () => {
+        moveTo(isBottom.current ? 'bottom' : 'top');
       },
     }),
   );
 
   return {
+    ...animatedStyles,
     panResponder,
-    panX,
-    panY,
-    boxHeight,
-    boxWidth,
     isAtBottom,
     isBottom,
     opacity,
-    listOpacity,
-    backgroundOpacity,
     videoResizeMode,
     resetAnimation,
+    minimise,
   };
 };

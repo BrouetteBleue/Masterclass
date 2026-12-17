@@ -7,18 +7,19 @@ import {
 } from 'react';
 
 const RefreshContext = createContext({
-  refresh: false,
+  refresh: 0,
   triggerRefresh: () => {},
 });
 
 export const useRefreshContext = () => useContext(RefreshContext);
 
 export const RefreshProvider = ({children}: {children: ReactNode}) => {
-  const [refresh, setRefresh] = useState(false);
+  // a counter and not a boolean: every opened folder screen triggers a refresh,
+  // so a boolean would be toggled back to its previous value
+  const [refresh, setRefresh] = useState(0);
 
   const triggerRefresh = useCallback(() => {
-    console.log('Refresh triggered');
-    setRefresh(prev => !prev);
+    setRefresh(prev => prev + 1);
   }, []);
 
   return (

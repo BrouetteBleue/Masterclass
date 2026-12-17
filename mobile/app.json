@@ -1,14 +1,29 @@
 {
-  "name": "main",
-  "displayName": "AwesomeProject",
   "expo": {
+    "name": "AwesomeProject",
+    "slug": "awesomeproject",
+    "version": "0.0.1",
+    "userInterfaceStyle": "light",
     "ios": {
-      "infoPlist": {
-        "UIBackgroundModes": ["audio"]
-      }
+      "bundleIdentifier": "com.awesomeproject"
     },
     "android": {
-      "permissions": ["android.permission.FOREGROUND_SERVICE"]
-    }
+      "package": "com.awesomeproject"
+    },
+    "plugins": [
+      "expo-sqlite",
+      [
+        "expo-video",
+        {
+          "supportsBackgroundPlayback": true
+        }
+      ],
+      [
+        "./plugins/withCmakeVersion",
+        {
+          "version": "3.31.6"
+        }
+      ]
+    ]
   }
 }

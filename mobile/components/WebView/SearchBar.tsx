@@ -13,7 +13,7 @@ export const SearchBar = ({setSearchedUrl}: SearchBarProps) => {
     <View style={{flexDirection: 'row', width: '100%'}}>
       <TextInput
         style={{
-          width: '90%',
+          flex: 1,
           borderWidth: 1,
           borderRightWidth: 0,
           borderColor: '#ccc',
@@ -21,7 +21,10 @@ export const SearchBar = ({setSearchedUrl}: SearchBarProps) => {
           backgroundColor: 'lightgray',
         }}
         onChangeText={text => setTextInputValue(text)}
-        // value={textInputValue}
+        onSubmitEditing={() => setSearchedUrl(textInputValue)}
+        returnKeyType="search"
+        autoCapitalize="none"
+        autoCorrect={false}
       />
       <PlayerBtn
         onPress={() => setSearchedUrl(textInputValue)}

@@ -1,7 +1,8 @@
 // WrapperComponent to display the media player over all the screens
-import React, {useState, useEffect} from 'react';
-import {BlurView} from '@react-native-community/blur';
-import {SafeAreaView, View, Dimensions, Text} from 'react-native';
+import React, {useRef, useEffect, ComponentRef} from 'react';
+import {View} from 'react-native';
+import {BlurTargetView} from 'expo-blur';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import BottomTab from '@/components/BottomTab';
 import MediaPlayer from '@/components/MediaPlayer';
 import {useCurrentUrl} from '@/hooks/useCurrentUrlContext';
@@ -13,45 +14,45 @@ import {useFocussedFile} from '@/hooks/useFocussedFile';
 
 const WrapperComponent = () => {
   const {currentUrl, isAudio, id, setCurrentUrl} = useCurrentUrl();
-  const [readyToRender, setReadyToRender] = useState(false);
   const {focussedFile, fileType} = useFocussedFile();
-
-  // the render effect before isAudio is set to a value, so we need to wait for it to render the MediaPlayer
-  // else it wont detect is it an audio or video file
-  useEffect(() => {
-    if (currentUrl !== null && typeof isAudio === 'boolean') {
-      setReadyToRender(true);
-    } else {
-      setReadyToRender(false);
-    }
-  }, [currentUrl, isAudio]);
+  const blurTarget = useRef<ComponentRef<typeof View>>(null); // what is blurred behind the file options
 
   useEffect(() => {
     // LISTENER
-    const listener = () => {
-      EventRegister.addEventListener('closeMediaPlayer', () => {
-        console.log('WrapperComponent: closeMediaPlayer');
-        setCurrentUrl(null, null, false);
-      });
+    const listener = EventRegister.addEventListener('closeMediaPlayer', () => {
+      setCurrentUrl(null, null, false);
+    });
+    return () => {
+      if (typeof listener === 'string') {
+        EventRegister.removeEventListener(listener);
+      }
     };
-    listener();
-  }, []);
+  }, [setCurrentUrl]);
 
   return (
     <>
       <NavigationProvider>
         <RefreshProvider>
-          <BottomTab />
+          <BlurTargetView ref={blurTarget} style={{flex: 1}}>
+            <BottomTab />
+          </BlurTargetView>
         </RefreshProvider>
       </NavigationProvider>
-      {/* Ajouter marginTop: 50 si on est sur iphone */}
-      <SafeAreaView style={{flex: 1, position: 'absolute', top: 0, left: 0}}>
-        {readyToRender && currentUrl && id && (
+      {/* Full screen, otherwise the reduced player is outside of its parent and
+          can't be touched. box-none lets the touches reach the screens below. */}
+      <SafeAreaView
+        pointerEvents="box-none"
+        style={{position: 'absolute', top: 0, left: 0, right: 0, bottom: 0}}>
+        {currentUrl && id && (
           <MediaPlayer uri={currentUrl} id={id} isAudio={isAudio} />
         )}
       </SafeAreaView>
       {focussedFile && fileType ? (
-        <FocussedFile file={focussedFile} type={fileType} x={0} y={0} />
+        <FocussedFile
+          file={focussedFile}
+          type={fileType}
+          blurTarget={blurTarget}
+        />
       ) : null}
     </>
   );

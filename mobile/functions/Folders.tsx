@@ -1,272 +1,100 @@
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import {db} from '@/functions/Main';
+import {toAbsolute} from '@/functions/paths';
 
-// Function to create a folder in the app's document directory and insert it into the database
-export default function createFolder(
+// Paths in the database are relative to the document directory
+async function getFolderRow(folderId: number): Promise<FolderType> {
+  const folder = await db.getFirstAsync<FolderType>(
+    'SELECT * FROM folders WHERE id = ?',
+    [folderId],
+  );
+  if (!folder) {
+    throw new Error('Dossier introuvable');
+  }
+  return folder;
+}
+
+async function assertValidNewPath(name: string, path: string) {
+  if (!name || name.includes('/')) {
+    throw new Error('Nom de dossier invalide');
+  }
+  const {exists} = await FileSystem.getInfoAsync(toAbsolute(path));
+  if (exists) {
+    throw new Error('Un dossier porte déjà ce nom');
+  }
+}
+
+// create a folder in the app's document directory and insert it into the database
+export default async function createFolder(
   name: string,
   parent_id: number | null,
 ): Promise<void> {
-  return new Promise((resolve, reject) => {
-    let folderPath;
+  const parentPath =
+    parent_id === null ? '' : (await getFolderRow(parent_id)).path;
+  const path = `${parentPath}${name}/`;
 
-    // if parent_id is null, create the folder in the root directory
-    if (parent_id === null) {
-      folderPath = `${FileSystem.documentDirectory}${name}/`;
-      createFolderInFileSystemAndDB(folderPath, name, null, resolve, reject);
-    } else {
-      // else get the parent folder path from the database
-      db.transaction(tx => {
-        tx.executeSql(
-          'SELECT * FROM folders WHERE id = ?',
-          [parent_id],
-          (tx, results) => {
-            if (results.rows.length > 0) {
-              const parentFolderPath = results.rows.item(0).path;
-              folderPath = `${parentFolderPath}${name}/`;
-              createFolderInFileSystemAndDB(
-                folderPath,
-                name,
-                parent_id,
-                resolve,
-                reject,
-              );
-            } else {
-              reject(new Error('Parent folder not found'));
-            }
-          },
-          (tx, error) => {
-            reject(error);
-            return false;
-          },
-        );
-      });
-    }
-  });
+  await assertValidNewPath(name, path);
+  await FileSystem.makeDirectoryAsync(toAbsolute(path), {intermediates: true});
+  await db.runAsync(
+    'INSERT INTO folders (name, date, path, parent_id) VALUES (?, ?, ?, ?)',
+    [name, new Date().toISOString().split('T')[0], path, parent_id],
+  );
 }
 
-function createFolderInFileSystemAndDB(
-  folderPath: string,
-  name: string,
-  parent_id: number | null,
-  resolve: any,
-  reject: any,
-) {
-  // create the folder into the file system
-  FileSystem.makeDirectoryAsync(folderPath, {intermediates: true})
-    .then(() => {
-      // insert into the database
-      const now = new Date().toISOString().split('T')[0];
-      db.transaction(tx => {
-        tx.executeSql(
-          'INSERT INTO folders (name, date, path, parent_id) VALUES (?, ?, ?, ?)',
-          [name, now, folderPath, parent_id],
-          (_, results) => {
-            if (results.rowsAffected > 0) {
-              console.log('Folder inserted into database successfully');
-              resolve();
-            } else {
-              console.error('Failed to insert folder into database');
-              reject(new Error('Failed to insert folder into database'));
-            }
-          },
-          (tx, error) => {
-            reject(error);
-            return false;
-          },
-        );
-      });
-    })
-    .catch(err => {
-      reject(err);
-    });
+export async function getFolderInfo(folderId: number): Promise<FolderType> {
+  const folder = await getFolderRow(folderId);
+  return {...folder, path: toAbsolute(folder.path)};
 }
 
-export function getFolderInfo(folderId: number): Promise<any> {
-  return new Promise((resolve, reject) => {
-    db.transaction(tx => {
-      tx.executeSql(
-        'SELECT * FROM folders WHERE id = ?',
-        [folderId],
-        (_, result) => resolve(result.rows.item(0)),
-        (_, error) => {
-          reject(error);
-          return false;
-        },
-      );
-    });
-  });
+// delete a folder with everything it contains
+export async function deleteFolder(folderId: number): Promise<void> {
+  const {path} = await getFolderRow(folderId);
+
+  // thumbnails are stored outside of the folder
+  const thumbnails = await db.getAllAsync<{thumbnail: string}>(
+    `SELECT files.thumbnail FROM files
+     JOIN folders ON files.folder_id = folders.id
+     WHERE files.thumbnail IS NOT NULL
+       AND substr(folders.path, 1, length(?)) = ?`,
+    [path, path],
+  );
+
+  await FileSystem.deleteAsync(toAbsolute(path), {idempotent: true});
+  for (const {thumbnail} of thumbnails) {
+    await FileSystem.deleteAsync(toAbsolute(thumbnail), {idempotent: true});
+  }
+  // subfolders and files rows are removed by ON DELETE CASCADE
+  await db.runAsync('DELETE FROM folders WHERE id = ?', [folderId]);
 }
 
-export function deleteFolder(folderId: number): Promise<void> {
-  return new Promise((resolve, reject) => {
-    db.transaction(
-      tx => {
-        tx.executeSql(
-          'SELECT * FROM folders WHERE id = ?',
-          [folderId],
-          (_, result) => {
-            if (result.rows.length === 0) {
-              reject(new Error('Folder not found'));
-              return;
-            }
-
-            const folderPath = result.rows.item(0).path;
-
-            FileSystem.deleteAsync(folderPath, {idempotent: true})
-              .then(() => {
-                db.transaction(tx2 => {
-                  tx2.executeSql(
-                    'DELETE FROM folders WHERE id = ?',
-                    [folderId],
-                    (_, results) => {
-                      if (results.rowsAffected > 0) {
-                        resolve();
-                      } else {
-                        reject(
-                          new Error('Failed to delete folder from database'),
-                        );
-                      }
-                    },
-                    (tx2, error) => {
-                      reject(error);
-                      return false;
-                    },
-                  );
-                });
-              })
-              .catch(err => {
-                reject(err);
-              });
-          },
-          (_, error) => {
-            reject(error);
-            return false;
-          },
-        );
-      },
-      error => {
-        reject(error);
-      },
-    );
-  });
-}
-
-export function renameFolder(folderId: number, newName: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    db.transaction(
-      tx => {
-        // get the folder to rename
-        tx.executeSql(
-          'SELECT * FROM folders WHERE id = ?',
-          [folderId],
-          async (_, result) => {
-            if (result.rows.length === 0) {
-              reject(new Error('Folder not found'));
-              return;
-            }
-
-            const folderPath = result.rows.item(0).path;
-            const cleanFolderPath = folderPath.replace(/\/+$/, ''); // delete ending trailing slashe
-            const parentPath = cleanFolderPath.substring(
-              0,
-              cleanFolderPath.lastIndexOf('/') + 1,
-            );
-            const newPath = `${parentPath}${newName}/`;
-
-            console.log('Renaming folder path:', folderPath);
-            console.log('New folder path:', newPath);
-
-            try {
-              // rename the folder in the file system
-              await FileSystem.moveAsync({
-                from: cleanFolderPath,
-                to: newPath,
-              });
-
-              await updateFolderPathInDB(folderId, newPath, newName);
-
-              // 1. get all subfolders whose path starts with `folderPath`
-              const subFoldersResult = await getSubFolders(folderPath);
-
-              // 2. for each subfolder, update the path in the database
-              await Promise.all(
-                subFoldersResult.map(async (subFolder: any) => {
-                  const newSubFolderPath = subFolder.path.replace(
-                    folderPath,
-                    newPath,
-                  );
-                  await updateFolderPathInDB(
-                    subFolder.id,
-                    newSubFolderPath,
-                    subFolder.name,
-                  );
-                }),
-              );
-
-              resolve();
-            } catch (err) {
-              reject(err);
-            }
-          },
-          (_, error) => {
-            reject(error);
-            return false;
-          },
-        );
-      },
-      error => {
-        reject(error);
-      },
-    );
-  });
-}
-
-// function to update the path of a folder in the database
-async function updateFolderPathInDB(
+export async function renameFolder(
   folderId: number,
-  newPath: string,
   newName: string,
-) {
-  return new Promise((resolve, reject) => {
-    db.transaction(tx => {
-      tx.executeSql(
-        'UPDATE folders SET path = ?, name = ? WHERE id = ?',
-        [newPath, newName, folderId],
-        (_, result) => {
-          if (result.rowsAffected > 0) {
-            resolve(true);
-          } else {
-            reject(new Error('Failed to update folder in database'));
-          }
-        },
-        (_, error) => {
-          reject(error);
-          return false;
-        },
-      );
-    });
-  });
-}
+): Promise<void> {
+  const {path: oldPath, name: oldName} = await getFolderRow(folderId);
+  if (newName === oldName) {
+    return;
+  }
 
-// function to get all subfolders of a folder
-function getSubFolders(folderPath: string): Promise<any[]> {
-  return new Promise((resolve, reject) => {
-    db.transaction(tx => {
-      tx.executeSql(
-        'SELECT * FROM folders WHERE path LIKE ?',
-        [`${folderPath}%`],
-        (_, result) => {
-          const subFolders = [];
-          for (let i = 0; i < result.rows.length; i++) {
-            subFolders.push(result.rows.item(i));
-          }
-          resolve(subFolders);
-        },
-        (_, error) => {
-          reject(error);
-          return false;
-        },
-      );
-    });
+  const parentPath = oldPath.slice(0, oldPath.length - oldName.length - 1);
+  const newPath = `${parentPath}${newName}/`;
+
+  await assertValidNewPath(newName, newPath);
+  await FileSystem.moveAsync({
+    from: toAbsolute(oldPath).replace(/\/$/, ''),
+    to: toAbsolute(newPath).replace(/\/$/, ''),
+  });
+
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('UPDATE folders SET name = ? WHERE id = ?', [
+      newName,
+      folderId,
+    ]);
+    // the folder itself and all its subfolders
+    await db.runAsync(
+      `UPDATE folders SET path = ? || substr(path, length(?) + 1)
+       WHERE substr(path, 1, length(?)) = ?`,
+      [newPath, oldPath, oldPath, oldPath],
+    );
   });
 }

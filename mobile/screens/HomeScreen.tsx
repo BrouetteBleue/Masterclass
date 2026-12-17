@@ -1,25 +1,22 @@
-import {
-  StyleSheet,
-  View,
-  ScrollView,
-  SafeAreaView,
-  Dimensions,
-} from 'react-native';
-import React, {useState, useEffect, useCallback} from 'react';
-import * as FileSystem from 'expo-file-system';
+import {StyleSheet, View, ScrollView} from 'react-native';
+import React, {useEffect, useCallback} from 'react';
 import FileThumbnail from '@/components/FileThumnail';
-import {createStackNavigator} from '@react-navigation/stack';
+import {createStackNavigator, StackScreenProps} from '@react-navigation/stack';
 import {useCurrentUrl} from '@/hooks/useCurrentUrlContext';
 import {useNavigationContext} from '@/hooks/useHeaderContext';
 import {useFocusEffect} from '@react-navigation/native';
-import {fetchFiles, getAll} from '@/functions/Files';
+import {fetchFiles} from '@/functions/Files';
 import {useRefreshContext} from '@/hooks/useRefreshHomeContext';
-import {audioFormats, FocussedFileType} from '@/utils/constants';
-import {isFile} from '@/utils/utils';
+import {FocussedFileType} from '@/utils/constants';
+import {isFile, isAudioFile} from '@/utils/utils';
 import {useFocussedFile} from '@/hooks/useFocussedFile';
 import {EventRegister} from 'react-native-event-listeners';
 
-const Stack = createStackNavigator();
+type FileExplorerParamList = {
+  FileExplorer: {folder: number; title: string} | undefined;
+};
+
+const Stack = createStackNavigator<FileExplorerParamList>();
 
 export const FileExplorerStack = () => {
   return (
@@ -28,23 +25,18 @@ export const FileExplorerStack = () => {
         headerShown: false,
         // presentation: 'modal',
       }}>
-      <Stack.Screen
-        name="FileExplorer"
-        component={HomeScreen}
-        initialParams={{folderPath: FileSystem.documentDirectory}} // define root folder
-      />
+      <Stack.Screen name="FileExplorer" component={HomeScreen} />
     </Stack.Navigator>
   );
 };
 
-export const HomeScreen = ({route, navigation}) => {
+export const HomeScreen = ({
+  navigation,
+}: StackScreenProps<FileExplorerParamList>) => {
   const {setCurrentUrl, setData, data} = useCurrentUrl();
   const {setCurrentTitle, setCanGoBack, setFolderId} = useNavigationContext();
   const {refresh, triggerRefresh} = useRefreshContext();
-  const windowHeight = Dimensions.get('window').height;
-  const windowWidth = Dimensions.get('window').width;
   const {setFocussedFile} = useFocussedFile();
-  // const [data, setData] = useState<(FileType | FolderType)[]>([]);
 
   const handleFolderPress = (id: number, subFolderName: string) => {
     console.log('Folder Pressed:', id, subFolderName);
@@ -55,15 +47,7 @@ export const HomeScreen = ({route, navigation}) => {
   };
 
   const handleFilePress = (id: number, url: string) => {
-    const isAudio = (url: string): boolean => {
-      const result = audioFormats.some(format => {
-        const isFormatInUrl = url.toLowerCase().includes(format);
-        return isFormatInUrl;
-      });
-      return result;
-    };
-    // console.log('test is audio : ' + isAudio(url));
-    isAudio(url) ? setCurrentUrl(url, id, true) : setCurrentUrl(url, id, false);
+    setCurrentUrl(url, id, isAudioFile(url.split('.').pop() ?? ''));
   };
 
   const handleLongPress = (
@@ -88,59 +72,32 @@ export const HomeScreen = ({route, navigation}) => {
       // determine if back button should be shown
       setCanGoBack(navigation.getState().index > 0);
 
-      if (!route.params?.folder) {
-        setFolderId(null);
-      }
+      const folder = route.params?.folder ?? null;
+      setFolderId(folder);
 
-      console.log('current folder : ' + route.params?.folder);
-      console.log(
-        'FILE SYSTEM DOCUMENT DIRECTORY' + FileSystem.documentDirectory,
-      );
-
-      fetchFiles(route.params?.folder || null, 'all')
+      // ignore the result if another folder was opened in the meantime
+      let isCurrent = true;
+      fetchFiles(folder, 'all')
         .then(result => {
-          // result.map(item => {
-          //   console.log('AAAAAAAAAA' + item.folder_path);
-          // });
-          setData(result);
+          if (isCurrent) {
+            setData(result);
+          }
         })
         .catch(err => {
           console.log(err);
         });
 
-      console.log(route.params?.folderPath);
+      return () => {
+        isCurrent = false;
+      };
     }, [navigation, refresh]),
   );
-
-  // debug function
-  const logFiles = async () => {
-    try {
-      const dirUri = FileSystem.documentDirectory;
-      if (dirUri) {
-        // const files = await FileSystem.readDirectoryAsync(dirUri);
-        // console.log('Files in Document Directory:');
-        // files.forEach((fileName, index) => {
-        //   console.log(`${index + 1}. ${fileName}`);
-        // });
-      }
-
-      console.log('Files in Database:');
-      // const filesArray = await getAll();
-      // filesArray.forEach((file, index) => {
-      //   console.log(`${index + 1} 111111111111111. ${file.name}`);
-      // });
-    } catch (error) {
-      console.error('Error reading document directory:', error);
-    }
-  };
 
   useEffect(() => {
     const listener = EventRegister.addEventListener('refreshHome', () => {
       console.log('refreshHome');
       triggerRefresh();
     });
-
-    logFiles();
 
     // remove listener when component unmounts
     return () => {
@@ -151,7 +108,7 @@ export const HomeScreen = ({route, navigation}) => {
   }, []);
 
   return (
-    <SafeAreaView>
+    <View style={{flex: 1}}>
       <ScrollView style={{minHeight: '100%', backgroundColor: 'white'}}>
         <View style={styles.container}>
           <View
@@ -203,7 +160,7 @@ export const HomeScreen = ({route, navigation}) => {
           </View>
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 };
 

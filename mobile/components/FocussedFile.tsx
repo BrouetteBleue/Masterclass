@@ -1,7 +1,7 @@
-import React, {useState, useEffect} from 'react';
-import {BlurView} from '@react-native-community/blur';
+import React, {useState, ComponentRef, RefObject} from 'react';
+import {BlurView} from 'expo-blur';
 import {
-  SafeAreaView,
+  Alert,
   View,
   Dimensions,
   Text,
@@ -10,42 +10,99 @@ import {
   TextInput,
 } from 'react-native';
 import {useFocussedFile} from '@/hooks/useFocussedFile';
-import {renameFile, deleteFile, updateFile} from '@/functions/Files';
+import {deleteFile, updateFile} from '@/functions/Files';
 import {deleteFolder, renameFolder} from '@/functions/Folders';
 import {FocussedFileType, FileExplorerOptions} from '@/utils/constants';
 import {EventRegister} from 'react-native-event-listeners';
 import {isFile} from '@/utils/utils';
-import {update} from 'lodash';
 
 interface FocussedFileProps {
   file: FileType | FolderType;
   type: FocussedFileType;
-  x: number;
-  y: number;
+  blurTarget: RefObject<ComponentRef<typeof View> | null>;
 }
 
-export const FocussedFile = ({file, type, x, y}: FocussedFileProps) => {
+interface RenameModalProps {
+  file: FileType | FolderType;
+  onRename: (newName: string) => void;
+  onCancel: () => void;
+}
+
+const RenameModal = ({file, onRename, onCancel}: RenameModalProps) => {
   const windowHeight = Dimensions.get('window').height;
   const windowWidth = Dimensions.get('window').width;
-  const [thumbnail, setThumbnail] = useState<{uri: string} | undefined>(
-    undefined,
+  const [newName, setNewName] = useState(file.name);
+
+  return (
+    <View
+      style={{
+        position: 'absolute',
+        width: windowWidth,
+        height: windowHeight,
+        backgroundColor: 'rgba(0,0,0,0.5)',
+        zIndex: 10,
+      }}>
+      <View
+        style={{
+          position: 'absolute',
+          width: windowWidth * 0.6,
+          height: windowHeight * 0.3,
+          backgroundColor: 'white',
+          zIndex: 11,
+          top: '50%',
+          left: '50%',
+          transform: [
+            {translateX: -windowWidth * 0.3},
+            {translateY: -windowHeight * 0.15},
+          ],
+          borderRadius: 20,
+        }}>
+        <TextInput
+          value={newName}
+          onChangeText={setNewName}
+          autoFocus={true}
+          style={{borderWidth: 1, padding: 10, margin: 10}}
+        />
+        <Pressable
+          style={{
+            backgroundColor: 'red',
+            padding: 10,
+            borderRadius: 10,
+            margin: 10,
+          }}
+          onPress={() => onRename(newName)}>
+          <Text style={{color: 'white'}}>Renommer</Text>
+        </Pressable>
+        <Pressable
+          style={{
+            backgroundColor: 'green',
+            padding: 10,
+            borderRadius: 10,
+            margin: 10,
+          }}
+          onPress={onCancel}>
+          <Text style={{color: 'white'}}>Annuler</Text>
+        </Pressable>
+      </View>
+    </View>
   );
+};
+
+export const FocussedFile = ({file, type, blurTarget}: FocussedFileProps) => {
+  const windowHeight = Dimensions.get('window').height;
+  const windowWidth = Dimensions.get('window').width;
+  const thumbnail =
+    isFile(file) && file.thumbnail
+      ? {uri: file.thumbnail}
+      : type === FocussedFileType.Audio
+        ? require('@/assets/music.png')
+        : require('@/assets/folder.png');
   const [selectedOption, setSelectedOption] = useState<FileExplorerOptions>(
     FileExplorerOptions.None,
   );
   const {setFocussedFile} = useFocussedFile();
 
-  useEffect(() => {
-    if (type === FocussedFileType.Folder) {
-      setThumbnail(require('@/assets/folder.png'));
-    } else {
-      isFile(file) && file.thumbnail
-        ? setThumbnail({uri: file.thumbnail})
-        : setThumbnail(require('@/assets/folder.png'));
-    }
-  }, [file.id]);
-
-  const DeleteModal = () => {
+  const renderDeleteModal = () => {
     return (
       <View
         style={{
@@ -98,132 +155,41 @@ export const FocussedFile = ({file, type, x, y}: FocussedFileProps) => {
     );
   };
 
-  const handleDelete = async () => {
-    console.log('delete', file.id, 'type', type);
-    type === FocussedFileType.Folder
-      ? await deleteFolder(file.id)
-          .then(() => {
-            EventRegister.emit('refreshHome');
-            setFocussedFile(null, null);
-          })
-          .catch(error => {
-            console.log('error', error);
-          })
-      : await deleteFile(file.id)
-          .then(() => {
-            EventRegister.emit('refreshHome');
-            console.log('file deleted');
-          })
-          .catch(error => {
-            console.log('error', error);
-          });
-    setFocussedFile(null, null);
-  };
-
-  interface RenameModalProps {
-    file: FileType | FolderType;
-    onRename: (newName: string) => void;
-    onCancel: () => void;
-  }
-
-  const RenameModal = React.memo(
-    ({file, onRename, onCancel}: RenameModalProps) => {
-      const windowHeight = Dimensions.get('window').height;
-      const windowWidth = Dimensions.get('window').width;
-      const [newName, setNewName] = useState(file.name);
-
-      return (
-        <View
-          style={{
-            position: 'absolute',
-            width: windowWidth,
-            height: windowHeight,
-            backgroundColor: 'rgba(0,0,0,0.5)',
-            zIndex: 10,
-          }}>
-          <View
-            style={{
-              position: 'absolute',
-              width: windowWidth * 0.6,
-              height: windowHeight * 0.3,
-              backgroundColor: 'white',
-              zIndex: 11,
-              top: '50%',
-              left: '50%',
-              transform: [
-                {translateX: -windowWidth * 0.3},
-                {translateY: -windowHeight * 0.15},
-              ],
-              borderRadius: 20,
-            }}>
-            <TextInput
-              value={newName}
-              onChangeText={setNewName}
-              autoFocus={true}
-              style={{borderWidth: 1, padding: 10, margin: 10}}
-            />
-            <Pressable
-              style={{
-                backgroundColor: 'red',
-                padding: 10,
-                borderRadius: 10,
-                margin: 10,
-              }}
-              onPress={() => onRename(newName)}>
-              <Text style={{color: 'white'}}>Renommer</Text>
-            </Pressable>
-            <Pressable
-              style={{
-                backgroundColor: 'green',
-                padding: 10,
-                borderRadius: 10,
-                margin: 10,
-              }}
-              onPress={onCancel}>
-              <Text style={{color: 'white'}}>Annuler</Text>
-            </Pressable>
-          </View>
-        </View>
+  // run an action on the file, refresh the list, and tell the user if it failed
+  const runAction = async (action: () => Promise<void>, errorTitle: string) => {
+    try {
+      await action();
+      EventRegister.emit('refreshHome');
+    } catch (error) {
+      console.log(errorTitle, error);
+      Alert.alert(
+        errorTitle,
+        error instanceof Error ? error.message : undefined,
       );
-    },
-  );
-
-  const handleRename = async (newName: string) => {
-    console.log('rename', file.id);
-
-    if (isFile(file)) {
-      const newFile: FileType = {
-        ...file, // spread operator to copy all the properties of the file
-        name: newName,
-      };
-
-      const oldFile: FileType = {
-        ...file,
-      };
-
-      await updateFile(oldFile, newFile)
-        .then(() => {
-          EventRegister.emit('refreshHome');
-          setFocussedFile(null, null);
-        })
-        .catch(error => {
-          console.log('error', error);
-          setFocussedFile(null, null);
-        });
-    } else {
-      await renameFolder(file.id, newName)
-        .then(() => {
-          EventRegister.emit('refreshHome');
-          setFocussedFile(null, null);
-        })
-        .catch(error => {
-          console.log('error', error);
-          setFocussedFile(null, null);
-        });
+    } finally {
+      setFocussedFile(null, null);
     }
   };
 
-  const MenuModal = () => {
+  const handleDelete = () =>
+    runAction(
+      () =>
+        type === FocussedFileType.Folder
+          ? deleteFolder(file.id)
+          : deleteFile(file.id),
+      'Suppression impossible',
+    );
+
+  const handleRename = (newName: string) =>
+    runAction(
+      () =>
+        isFile(file)
+          ? updateFile(file, {...file, name: newName})
+          : renameFolder(file.id, newName),
+      'Renommage impossible',
+    );
+
+  const renderMenuModal = () => {
     return (
       <>
         <Pressable
@@ -244,8 +210,10 @@ export const FocussedFile = ({file, type, x, y}: FocussedFileProps) => {
               width: windowWidth,
               height: windowHeight,
             }}
-            blurType="dark"
-            blurAmount={10}
+            tint="dark"
+            intensity={50}
+            blurTarget={blurTarget}
+            blurMethod="dimezisBlurViewSdk31Plus"
           />
           <View
             style={{
@@ -319,24 +287,18 @@ export const FocussedFile = ({file, type, x, y}: FocussedFileProps) => {
     setSelectedOption(FileExplorerOptions.None);
   };
 
-  const RenderComponent = () => {
-    switch (selectedOption) {
-      case FileExplorerOptions.Rename:
-        return (
-          <RenameModal
-            file={file}
-            onRename={handleRename}
-            onCancel={handleCancel}
-          />
-        );
-      case FileExplorerOptions.Delete:
-        return <DeleteModal />;
-      case FileExplorerOptions.None:
-        return <MenuModal />;
-      default:
-        return <MenuModal />;
-    }
-  };
-
-  return <RenderComponent />;
+  switch (selectedOption) {
+    case FileExplorerOptions.Rename:
+      return (
+        <RenameModal
+          file={file}
+          onRename={handleRename}
+          onCancel={handleCancel}
+        />
+      );
+    case FileExplorerOptions.Delete:
+      return renderDeleteModal();
+    default:
+      return renderMenuModal();
+  }
 };
