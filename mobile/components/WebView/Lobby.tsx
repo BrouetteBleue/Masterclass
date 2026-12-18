@@ -1,5 +1,11 @@
 import React from 'react';
-import {Image, ImageSourcePropType, Pressable, ScrollView, View} from 'react-native';
+import {
+  Image,
+  ImageSourcePropType,
+  Pressable,
+  ScrollView,
+  View,
+} from 'react-native';
 import AppText from '@/components/ui/AppText';
 import {useGridItemWidth} from '@/hooks/useGridItemWidth';
 import {colors, motion, radius, spacing} from '@/theme';
@@ -9,10 +15,22 @@ interface LobbyProps {
 }
 
 const sites: {name: string; url: string; logo: ImageSourcePropType}[] = [
-  {name: 'YouTube', url: 'https://youtube.com', logo: require('@/assets/youtube.png')},
-  {name: 'SoundCloud', url: 'https://m.soundcloud.com', logo: require('@/assets/soundcloud.png')},
+  {
+    name: 'YouTube',
+    url: 'https://youtube.com',
+    logo: require('@/assets/youtube.png'),
+  },
+  {
+    name: 'SoundCloud',
+    url: 'https://m.soundcloud.com',
+    logo: require('@/assets/soundcloud.png'),
+  },
   {name: 'X', url: 'https://m.x.com', logo: require('@/assets/twitter.png')},
-  {name: 'TikTok', url: 'https://m.tiktok.com', logo: require('@/assets/tiktok.png')},
+  {
+    name: 'TikTok',
+    url: 'https://m.tiktok.com',
+    logo: require('@/assets/tiktok.png'),
+  },
 ];
 
 export const Lobby = ({redirectToWebsite}: LobbyProps) => {
@@ -41,7 +59,9 @@ export const Lobby = ({redirectToWebsite}: LobbyProps) => {
               padding: spacing.lg,
               gap: spacing.md,
               borderRadius: radius.lg,
-              backgroundColor: pressed ? colors.surfaceHighlight : colors.surface,
+              backgroundColor: pressed
+                ? colors.surfaceHighlight
+                : colors.surface,
               borderWidth: 1,
               borderColor: colors.border,
               transform: [{scale: pressed ? motion.pressedScale : 1}],

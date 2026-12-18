@@ -1,5 +1,12 @@
 import React, {useState, useEffect} from 'react';
-import {View, Pressable, Modal, Alert, ScrollView, StyleSheet} from 'react-native';
+import {
+  View,
+  Pressable,
+  Modal,
+  Alert,
+  ScrollView,
+  StyleSheet,
+} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as FileSystem from 'expo-file-system/legacy';
 import {insertFile, fetchFiles} from '@/functions/Files';
@@ -29,17 +36,15 @@ const getFreeName = async (
   directory: string,
   baseName: string,
   extension: string,
-) => {
-  let name = baseName;
-  for (let i = 1; ; i++) {
-    const info = await FileSystem.getInfoAsync(
-      `${directory}${name}.${extension}`,
-    );
-    if (!info.exists) {
-      return name;
-    }
-    name = `${baseName}(${i})`;
-  }
+  attempt = 0,
+): Promise<string> => {
+  const name = attempt === 0 ? baseName : `${baseName}(${attempt})`;
+  const {exists} = await FileSystem.getInfoAsync(
+    `${directory}${name}.${extension}`,
+  );
+  return exists
+    ? getFreeName(directory, baseName, extension, attempt + 1)
+    : name;
 };
 
 export const DownloadModal = ({
@@ -101,16 +106,14 @@ export const DownloadModal = ({
     if (!modalVisible) {
       return;
     }
-    let isCancelled = false;
+    const request = new AbortController();
     setFinalTitle(mediaInfos.title);
     getMediaTitle(mediaInfos.url).then(title => {
-      if (title && !isCancelled) {
+      if (title && !request.signal.aborted) {
         setFinalTitle(title);
       }
     });
-    return () => {
-      isCancelled = true;
-    };
+    return () => request.abort();
   }, [modalVisible, mediaInfos]);
 
   const getThumbnail = async (fileUri: string, name: string, time: number) => {
@@ -129,17 +132,9 @@ export const DownloadModal = ({
     const isAudio = mediaInfos.url.includes('soundcloud.com/'); // same rule as the server
     const extension = isAudio ? 'mp3' : 'mp4';
     const directory = currentFolder?.path ?? ROOT;
-    let fileUri: string | null = null;
 
-    setIsDownloading(true);
-    try {
-      const name = await getFreeName(
-        directory,
-        toFileName(finalTitle),
-        extension,
-      );
-      fileUri = `${directory}${name}.${extension}`;
-
+    // download the media to fileUri and add it to the library
+    const saveMedia = async (fileUri: string, name: string) => {
       await downloadMedia(mediaInfos.url, fileUri);
 
       const info = await FileSystem.getInfoAsync(fileUri);
@@ -161,14 +156,26 @@ export const DownloadModal = ({
         size: info.exists ? info.size : 0,
         extension,
       });
+    };
 
+    setIsDownloading(true);
+    try {
+      const name = await getFreeName(
+        directory,
+        toFileName(finalTitle),
+        extension,
+      );
+      const fileUri = `${directory}${name}.${extension}`;
+      try {
+        await saveMedia(fileUri, name);
+      } catch (error) {
+        // don't keep a partial file or the error page of the server
+        await FileSystem.deleteAsync(fileUri, {idempotent: true});
+        throw error;
+      }
       closeWebViewTransaction();
     } catch (error) {
       console.warn('Erreur lors du téléchargement:', error);
-      // don't keep a partial file or the error page of the server
-      if (fileUri) {
-        await FileSystem.deleteAsync(fileUri, {idempotent: true});
-      }
       Alert.alert(
         'Téléchargement impossible',
         error instanceof Error ? error.message : undefined,
@@ -185,7 +192,12 @@ export const DownloadModal = ({
       {/* proposal shown above the navigation bar when a media starts playing */}
       {modalVisible && !directoryModalVisible && (
         <View style={styles.toast}>
-          <View style={{flexDirection: 'row', alignItems: 'center', gap: spacing.md}}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: spacing.md,
+            }}>
             <View style={styles.toastIcon}>
               <Icon name="download" size={22} color={colors.accent} />
             </View>
@@ -196,7 +208,12 @@ export const DownloadModal = ({
               </AppText>
             </View>
           </View>
-          <View style={{flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm}}>
+          <View
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'flex-end',
+              gap: spacing.sm,
+            }}>
             <Button
               title="Ignorer"
               variant="ghost"
@@ -261,7 +278,10 @@ export const DownloadModal = ({
                     ) : (
                       <Icon name="library" size={22} color={colors.accent} />
                     )}
-                    <AppText variant="bodyStrong" numberOfLines={1} style={{flex: 1}}>
+                    <AppText
+                      variant="bodyStrong"
+                      numberOfLines={1}
+                      style={{flex: 1}}>
                       {destinationName}
                     </AppText>
                   </View>
@@ -284,11 +304,19 @@ export const DownloadModal = ({
                           index < folders.length - 1 && styles.separator,
                           pressed && {backgroundColor: colors.surfaceHighlight},
                         ]}>
-                        <Icon name="folder" size={22} color={colors.textSecondary} />
+                        <Icon
+                          name="folder"
+                          size={22}
+                          color={colors.textSecondary}
+                        />
                         <AppText numberOfLines={1} style={{flex: 1}}>
                           {item.name}
                         </AppText>
-                        <Icon name="chevronRight" size={20} color={colors.textTertiary} />
+                        <Icon
+                          name="chevronRight"
+                          size={20}
+                          color={colors.textTertiary}
+                        />
                       </Pressable>
                     ))
                   )}

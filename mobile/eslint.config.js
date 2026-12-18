@@ -12,6 +12,20 @@ module.exports = defineConfig([
     },
   },
   {
+    // Project convention: variables are never reassigned, so const only
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "VariableDeclaration[kind='let']",
+          message: 'Convention du projet : utiliser const, jamais let.',
+        },
+      ],
+      'no-var': 'error',
+      'prefer-const': 'error',
+    },
+  },
+  {
     // scripts/ : drafts that are injected in web pages, not used by the app
     ignores: ['android/*', 'ios/*', 'dist/*', 'scripts/*'],
   },

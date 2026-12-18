@@ -54,13 +54,9 @@ export const WebViewComponent = forwardRef<WebView<object>, WebViewProps>(
     );
 
     const injectedJavaScript = `
-    let hlsUrls = []; // Tableau pour stocker les URLs HLS
-    let lastHlsUrl = ''; // Variable pour stocker la dernière URL HLS jouée
-  
     // Fonction pour envoyer les données à React Native
     function sendData(action, url) {
-      let title = document.title;
-      const data = { action: action, url: url, title: title };
+      const data = { action: action, url: url, title: document.title };
       window.ReactNativeWebView.postMessage(JSON.stringify(data));
     }
   
@@ -70,9 +66,6 @@ export const WebViewComponent = forwardRef<WebView<object>, WebViewProps>(
       this.addEventListener('load', function() {
         // Filtrer les URLs pour s'assurer qu'elles sont bien des flux audio SoundCloud
         if (this.responseURL.includes('hls') && this.responseURL.includes('soundcloud:tracks')) {
-          hlsUrls.push(this.responseURL); // Stocker l'URL HLS
-          lastHlsUrl = hlsUrls[hlsUrls.length - 1]; // Prendre toujours la dernière URL
-  
           // Ajouter un délai pour permettre à l'URL de la page de se mettre à jour
           setTimeout(() => {
             // Envoyer l'URL de la page actuelle après un court délai

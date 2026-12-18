@@ -9,22 +9,30 @@ async function requestJson<T>(path: string, method = 'GET'): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
 
-  let response: Response;
-  try {
-    response = await fetch(`${API_URL}${path}`, {
-      method,
-      signal: controller.signal,
-    });
-  } catch {
-    throw new Error('Le serveur ne répond pas.');
-  } finally {
-    clearTimeout(timer);
-  }
+  const response = await fetch(`${API_URL}${path}`, {
+    method,
+    signal: controller.signal,
+  })
+    .catch(() => {
+      throw new Error('Le serveur ne répond pas.');
+    })
+    .finally(() => clearTimeout(timer));
 
   if (!response.ok) {
     throw new Error(`Le serveur a répondu ${response.status}.`);
   }
   return response.json();
+}
+
+type DownloadStatus = 'pending' | 'ready' | 'error';
+
+// ask the server every POLL_INTERVAL until the download is prepared or failed
+async function waitUntilPrepared(id: string): Promise<'ready' | 'error'> {
+  await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL));
+  const {status} = await requestJson<{status: DownloadStatus}>(
+    `/downloads/${id}`,
+  );
+  return status === 'pending' ? waitUntilPrepared(id) : status;
 }
 
 // The server can need several minutes to prepare a long video, so we ask for it,
@@ -38,12 +46,7 @@ export async function downloadMedia(
     'POST',
   );
 
-  let state: 'pending' | 'ready' | 'error' = 'pending';
-  while (state === 'pending') {
-    await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL));
-    state = (await requestJson<{status: typeof state}>(`/downloads/${id}`))
-      .status;
-  }
+  const state = await waitUntilPrepared(id);
   if (state === 'error') {
     throw new Error("Le serveur n'a pas réussi à récupérer ce média.");
   }

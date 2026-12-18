@@ -80,10 +80,10 @@ export const HomeScreen = ({
       setFolderId(folder);
 
       // ignore the result if another folder was opened in the meantime
-      let isCurrent = true;
+      const request = new AbortController();
       fetchFiles(folder, 'all')
         .then(result => {
-          if (isCurrent) {
+          if (!request.signal.aborted) {
             setData(result);
             setIsLoaded(true);
           }
@@ -92,9 +92,7 @@ export const HomeScreen = ({
           console.log(err);
         });
 
-      return () => {
-        isCurrent = false;
-      };
+      return () => request.abort();
     }, [navigation, refresh]),
   );
 

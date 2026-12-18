@@ -34,10 +34,10 @@ export default function FileThumbnail({
   };
 
   const handleLongPress = () => {
-    let fileType = FocussedFileType.Folder; // folder by default
-    if (isFile(data) && data.extension) {
-      fileType = getFileType(data.extension);
-    }
+    const fileType =
+      isFile(data) && data.extension
+        ? getFileType(data.extension)
+        : FocussedFileType.Folder; // folder by default
     onLongPress(data, fileType);
   };
 
@@ -100,7 +100,10 @@ export default function FileThumbnail({
               borderRadius: radius.sm,
               backgroundColor: 'rgba(0, 0, 0, 0.72)',
             }}>
-            <AppText variant="caption" color="white" style={{fontVariant: ['tabular-nums']}}>
+            <AppText
+              variant="caption"
+              color="white"
+              style={{fontVariant: ['tabular-nums']}}>
               {formatDuration(data.duration)}
             </AppText>
           </View>
@@ -112,7 +115,10 @@ export default function FileThumbnail({
         style={{marginTop: spacing.sm}}>
         {formatName(data.name)}
       </AppText>
-      <AppText variant="caption" color="tertiary" style={{marginTop: spacing.xxs}}>
+      <AppText
+        variant="caption"
+        color="tertiary"
+        style={{marginTop: spacing.xxs}}>
         {data.extension.toUpperCase()} · {formatSize(data.size)}
       </AppText>
     </Pressable>
