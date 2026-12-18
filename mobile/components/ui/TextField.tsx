@@ -1,5 +1,11 @@
-import React, {ComponentRef, Ref, useState} from 'react';
-import {StyleProp, TextInput, TextInputProps, View, ViewStyle} from 'react-native';
+import React, {ComponentRef, ReactNode, Ref, useState} from 'react';
+import {
+  StyleProp,
+  TextInput,
+  TextInputProps,
+  View,
+  ViewStyle,
+} from 'react-native';
 import AppText from '@/components/ui/AppText';
 import Icon from '@/components/ui/Icon';
 import {colors, radius, sizes, spacing, typography} from '@/theme';
@@ -10,6 +16,7 @@ interface TextFieldProps extends TextInputProps {
   icon?: IconName;
   shape?: 'rounded' | 'pill'; // pill: search bars
   containerStyle?: StyleProp<ViewStyle>;
+  trailing?: ReactNode; // at the end of the field, e.g. a button
   ref?: Ref<ComponentRef<typeof TextInput>>;
 }
 
@@ -18,6 +25,7 @@ export default function TextField({
   icon,
   shape = 'rounded',
   containerStyle,
+  trailing,
   ref,
   onFocus,
   onBlur,
@@ -28,7 +36,10 @@ export default function TextField({
   return (
     <View style={containerStyle}>
       {label && (
-        <AppText variant="overline" color="tertiary" style={{marginBottom: spacing.sm}}>
+        <AppText
+          variant="overline"
+          color="tertiary"
+          style={{marginBottom: spacing.sm}}>
           {label}
         </AppText>
       )}
@@ -71,6 +82,7 @@ export default function TextField({
             {flex: 1, color: colors.textPrimary, paddingVertical: 0},
           ]}
         />
+        {trailing}
       </View>
     </View>
   );

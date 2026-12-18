@@ -129,9 +129,15 @@ export default function WebScreen() {
     setLoadError({description, code});
   };
 
-  const retry = () => {
+  // also the way out of the error screen
+  const reload = () => {
     clearError();
     webViewRef.current?.reload();
+  };
+
+  const stopLoading = () => {
+    webViewRef.current?.stopLoading();
+    setProgress(null);
   };
 
   // like Safari, the overview shows the page as it was when it was left
@@ -174,6 +180,9 @@ export default function WebScreen() {
         setSearchedUrl={openInTab}
         onHome={isWebViewVisible ? goHome : undefined}
         currentUrl={uri}
+        isLoading={progress !== null && progress < 1}
+        onReload={isWebViewVisible ? reload : undefined}
+        onStop={stopLoading}
       />
       {isWebViewVisible && <LoadingBar progress={progress} />}
       <View
@@ -198,7 +207,7 @@ export default function WebScreen() {
               onLoadProgress={setProgress}
               onLoadError={handleLoadError}
             />
-            {loadError && <PageError {...loadError} onRetry={retry} />}
+            {loadError && <PageError {...loadError} onRetry={reload} />}
           </>
         ) : (
           <Lobby redirectToWebsite={openInTab} />
