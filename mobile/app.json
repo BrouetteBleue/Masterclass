@@ -3,7 +3,8 @@
     "name": "AwesomeProject",
     "slug": "awesomeproject",
     "version": "0.0.1",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0D0E12",
     "ios": {
       "bundleIdentifier": "com.awesomeproject"
     },

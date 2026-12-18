@@ -20,7 +20,7 @@ export const getFilePath = (fileUrl: string) => {
   const relativePath = fileUrl.replace(FileSystem.documentDirectory ?? '', '');
   const folderPath = relativePath.split('/').slice(0, -1).join('/');
 
-  return '/' + (folderPath || 'Archive locale') + '/';
+  return '/' + (folderPath || 'Bibliothèque') + '/';
 };
 
 // duration of a local media in seconds, 0 if it can't be read

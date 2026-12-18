@@ -1,20 +1,20 @@
 import React, {useState, ComponentRef, RefObject} from 'react';
 import {BlurView} from 'expo-blur';
-import {
-  Alert,
-  View,
-  Dimensions,
-  Text,
-  Image,
-  Pressable,
-  TextInput,
-} from 'react-native';
+import {Alert, View, Pressable, StyleSheet, useWindowDimensions} from 'react-native';
 import {useFocussedFile} from '@/hooks/useFocussedFile';
 import {deleteFile, updateFile} from '@/functions/Files';
 import {deleteFolder, renameFolder} from '@/functions/Folders';
 import {FocussedFileType, FileExplorerOptions} from '@/utils/constants';
 import {EventRegister} from 'react-native-event-listeners';
 import {isFile} from '@/utils/utils';
+import {formatDate, formatName, formatSize} from '@/utils/format';
+import AppText from '@/components/ui/AppText';
+import Artwork, {getArtworkKind} from '@/components/ui/Artwork';
+import Button from '@/components/ui/Button';
+import Dialog from '@/components/ui/Dialog';
+import {MenuGroup, MenuItem} from '@/components/ui/Menu';
+import TextField from '@/components/ui/TextField';
+import {spacing} from '@/theme';
 
 interface FocussedFileProps {
   file: FileType | FolderType;
@@ -29,74 +29,42 @@ interface RenameModalProps {
 }
 
 const RenameModal = ({file, onRename, onCancel}: RenameModalProps) => {
-  const windowHeight = Dimensions.get('window').height;
-  const windowWidth = Dimensions.get('window').width;
   const [newName, setNewName] = useState(file.name);
+  const canRename = newName.trim() !== '' && newName !== file.name;
 
   return (
-    <View
-      style={{
-        position: 'absolute',
-        width: windowWidth,
-        height: windowHeight,
-        backgroundColor: 'rgba(0,0,0,0.5)',
-        zIndex: 10,
-      }}>
-      <View
-        style={{
-          position: 'absolute',
-          width: windowWidth * 0.6,
-          height: windowHeight * 0.3,
-          backgroundColor: 'white',
-          zIndex: 11,
-          top: '50%',
-          left: '50%',
-          transform: [
-            {translateX: -windowWidth * 0.3},
-            {translateY: -windowHeight * 0.15},
-          ],
-          borderRadius: 20,
-        }}>
-        <TextInput
-          value={newName}
-          onChangeText={setNewName}
-          autoFocus={true}
-          style={{borderWidth: 1, padding: 10, margin: 10}}
-        />
-        <Pressable
-          style={{
-            backgroundColor: 'red',
-            padding: 10,
-            borderRadius: 10,
-            margin: 10,
-          }}
-          onPress={() => onRename(newName)}>
-          <Text style={{color: 'white'}}>Renommer</Text>
-        </Pressable>
-        <Pressable
-          style={{
-            backgroundColor: 'green',
-            padding: 10,
-            borderRadius: 10,
-            margin: 10,
-          }}
-          onPress={onCancel}>
-          <Text style={{color: 'white'}}>Annuler</Text>
-        </Pressable>
-      </View>
-    </View>
+    <Dialog
+      visible
+      title="Renommer"
+      onClose={onCancel}
+      actions={
+        <>
+          <Button title="Annuler" variant="ghost" onPress={onCancel} />
+          <Button
+            title="Renommer"
+            onPress={() => onRename(newName.trim())}
+            disabled={!canRename}
+          />
+        </>
+      }>
+      <TextField
+        value={newName}
+        onChangeText={setNewName}
+        autoFocus
+        selectTextOnFocus
+        returnKeyType="done"
+        onSubmitEditing={() => canRename && onRename(newName.trim())}
+      />
+    </Dialog>
   );
 };
 
 export const FocussedFile = ({file, type, blurTarget}: FocussedFileProps) => {
-  const windowHeight = Dimensions.get('window').height;
-  const windowWidth = Dimensions.get('window').width;
-  const thumbnail =
-    isFile(file) && file.thumbnail
-      ? {uri: file.thumbnail}
-      : type === FocussedFileType.Audio
-        ? require('@/assets/music.png')
-        : require('@/assets/folder.png');
+  const {width: windowWidth} = useWindowDimensions();
+  const isFolder = type === FocussedFileType.Folder;
+  const details = isFile(file)
+    ? `${file.extension.toUpperCase()} · ${formatSize(file.size)} · ${formatDate(file.date)}`
+    : `Dossier · ${formatDate(file.date)}`;
   const [selectedOption, setSelectedOption] = useState<FileExplorerOptions>(
     FileExplorerOptions.None,
   );
@@ -104,54 +72,27 @@ export const FocussedFile = ({file, type, blurTarget}: FocussedFileProps) => {
 
   const renderDeleteModal = () => {
     return (
-      <View
-        style={{
-          position: 'absolute',
-          width: windowWidth,
-          height: windowHeight,
-          backgroundColor: 'rgba(0,0,0,0.5)',
-          zIndex: 10,
-        }}>
-        <View
-          style={{
-            position: 'absolute',
-            width: windowWidth * 0.6,
-            height: windowHeight * 0.3,
-            backgroundColor: 'white',
-            zIndex: 11,
-            top: '50%',
-            left: '50%',
-            transform: [
-              {translateX: -windowWidth * 0.3},
-              {translateY: -windowHeight * 0.15},
-            ],
-            borderRadius: 20,
-          }}>
-          <Text>Êtes-vous sûr de vouloir supprimer ce fichier ?</Text>
-          <Pressable
-            style={{
-              backgroundColor: 'red',
-              padding: 10,
-              borderRadius: 10,
-              margin: 10,
-            }}
-            onPress={handleDelete}>
-            <Text style={{color: 'white'}}>Supprimer</Text>
-          </Pressable>
-          <Pressable
-            style={{
-              backgroundColor: 'green',
-              padding: 10,
-              borderRadius: 10,
-              margin: 10,
-            }}
-            onPress={() => {
-              setSelectedOption(FileExplorerOptions.None);
-            }}>
-            <Text style={{color: 'white'}}>Annuler</Text>
-          </Pressable>
-        </View>
-      </View>
+      <Dialog
+        visible
+        title={`Supprimer « ${formatName(file.name)} » ?`}
+        message={
+          isFolder
+            ? 'Le dossier sera supprimé de ta bibliothèque. Cette action est définitive.'
+            : 'Le fichier sera supprimé de ton téléphone. Cette action est définitive.'
+        }
+        onClose={handleCancel}
+        actions={
+          <>
+            <Button title="Annuler" variant="ghost" onPress={handleCancel} />
+            <Button
+              title="Supprimer"
+              variant="danger"
+              icon="delete"
+              onPress={handleDelete}
+            />
+          </>
+        }
+      />
     );
   };
 
@@ -190,96 +131,65 @@ export const FocussedFile = ({file, type, blurTarget}: FocussedFileProps) => {
     );
 
   const renderMenuModal = () => {
+    const previewWidth = Math.min(windowWidth * 0.72, 320);
     return (
-      <>
-        <Pressable
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        accessibilityLabel="Fermer le menu"
+        onPress={() => {
+          setFocussedFile(null, null);
+        }}>
+        <BlurView
+          style={StyleSheet.absoluteFill}
+          tint="dark"
+          intensity={60}
+          blurTarget={blurTarget}
+          blurMethod="dimezisBlurViewSdk31Plus"
+        />
+        <View
           style={{
-            position: 'absolute',
-            width: windowWidth,
-            height: windowHeight,
-            opacity: 1,
-            //   backgroundColor: 'blue',
-            //   zIndex: -10,
-          }}
-          onPress={() => {
-            setFocussedFile(null, null);
+            width: previewWidth,
+            alignSelf: 'center',
+            marginTop: '25%',
+            gap: spacing.lg,
           }}>
-          <BlurView
-            style={{
-              position: 'absolute',
-              width: windowWidth,
-              height: windowHeight,
-            }}
-            tint="dark"
-            intensity={50}
-            blurTarget={blurTarget}
-            blurMethod="dimezisBlurViewSdk31Plus"
-          />
-          <View
-            style={{
-              position: 'absolute',
-              width: windowWidth * 0.6,
-              //   height: windowHeight,
-              justifyContent: 'flex-start',
-              alignItems: 'center',
-              alignSelf: 'center',
-              top: '10%',
-              // backgroundColor: 'white',
-              borderBottomLeftRadius: 20,
-              borderBottomRightRadius: 20,
-            }}>
-            <Image source={thumbnail} style={{width: 100, height: 70}} />
-            <View
-              style={{
-                width: '100%',
-                // height: '100%',
-                marginTop: 20,
-                backgroundColor: 'white',
-                borderRadius: 20,
-                paddingTop: 10,
-              }}>
-              <Text
-                style={{
-                  fontSize: 15,
-                  fontWeight: 'bold',
-                  borderBottomWidth: 1,
-                }}>
-                {file.name}
-              </Text>
-              <Pressable
-                style={{
-                  width: '100%',
-                  padding: 10,
-                  borderBottomWidth: 1,
-                  borderColor: 'black',
-                }}
-                onPress={() => setSelectedOption(FileExplorerOptions.Rename)}>
-                <Text>Rennomer </Text>
-              </Pressable>
-              <Pressable
-                style={{
-                  width: '100%',
-                  padding: 10,
-                  borderBottomWidth: 1,
-                  borderColor: 'black',
-                }}
-                onPress={() => setSelectedOption(FileExplorerOptions.Delete)}>
-                <Text>Supprimer </Text>
-              </Pressable>
-              <Pressable
-                style={{
-                  width: '100%',
-                  padding: 10,
-                  borderBottomWidth: 1,
-                  borderColor: 'black',
-                }}
-                onPress={() => setSelectedOption(FileExplorerOptions.Move)}>
-                <Text>Déplacer </Text>
-              </Pressable>
-            </View>
+          {isFolder ? null : (
+            <Artwork
+              kind={getArtworkKind(file)}
+              uri={isFile(file) ? file.thumbnail : null}
+              iconSize={48}
+              style={{width: '100%', aspectRatio: 16 / 9}}
+            />
+          )}
+          <View style={{gap: spacing.xs}}>
+            <AppText variant="headline" numberOfLines={2}>
+              {formatName(file.name)}
+            </AppText>
+            <AppText variant="caption" color="secondary">
+              {details}
+            </AppText>
           </View>
-        </Pressable>
-      </>
+          <MenuGroup>
+            <MenuItem
+              label="Renommer"
+              icon="edit"
+              onPress={() => setSelectedOption(FileExplorerOptions.Rename)}
+            />
+            <MenuItem
+              label="Déplacer"
+              icon="folderMove"
+              onPress={() => setSelectedOption(FileExplorerOptions.Move)}
+            />
+            <MenuItem
+              label="Supprimer"
+              icon="delete"
+              destructive
+              isLast
+              onPress={() => setSelectedOption(FileExplorerOptions.Delete)}
+            />
+          </MenuGroup>
+        </View>
+      </Pressable>
     );
   };
 

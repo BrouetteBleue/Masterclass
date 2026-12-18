@@ -1,5 +1,5 @@
 import {StyleSheet, View, ScrollView} from 'react-native';
-import React, {useEffect, useCallback} from 'react';
+import React, {useEffect, useCallback, useState} from 'react';
 import FileThumbnail from '@/components/FileThumnail';
 import {createStackNavigator, StackScreenProps} from '@react-navigation/stack';
 import {useCurrentUrl} from '@/hooks/useCurrentUrlContext';
@@ -11,6 +11,9 @@ import {FocussedFileType} from '@/utils/constants';
 import {isFile, isAudioFile} from '@/utils/utils';
 import {useFocussedFile} from '@/hooks/useFocussedFile';
 import {EventRegister} from 'react-native-event-listeners';
+import AppText from '@/components/ui/AppText';
+import EmptyState from '@/components/ui/EmptyState';
+import {colors, spacing} from '@/theme';
 
 type FileExplorerParamList = {
   FileExplorer: {folder: number; title: string} | undefined;
@@ -37,6 +40,7 @@ export const HomeScreen = ({
   const {setCurrentTitle, setCanGoBack, setFolderId} = useNavigationContext();
   const {refresh, triggerRefresh} = useRefreshContext();
   const {setFocussedFile} = useFocussedFile();
+  const [isLoaded, setIsLoaded] = useState(false); // no empty state before the first answer
 
   const handleFolderPress = (id: number, subFolderName: string) => {
     console.log('Folder Pressed:', id, subFolderName);
@@ -67,7 +71,7 @@ export const HomeScreen = ({
   useFocusEffect(
     useCallback(() => {
       const route = navigation.getState().routes[navigation.getState().index];
-      setCurrentTitle(route.params?.title || 'Home'); // set title
+      setCurrentTitle(route.params?.title || 'Bibliothèque'); // set title
 
       // determine if back button should be shown
       setCanGoBack(navigation.getState().index > 0);
@@ -81,6 +85,7 @@ export const HomeScreen = ({
         .then(result => {
           if (isCurrent) {
             setData(result);
+            setIsLoaded(true);
           }
         })
         .catch(err => {
@@ -107,74 +112,75 @@ export const HomeScreen = ({
     };
   }, []);
 
+  const folders = data.filter(item => !isFile(item));
+  const files = data.filter(isFile);
+
+  const renderItem = (item: FileType | FolderType) => (
+    <FileThumbnail
+      key={`${isFile(item) ? 'file' : 'folder'}-${item.id}`}
+      data={item}
+      onSelect={(id, param) => {
+        // a file gives its url, a folder its name
+        if (isFile(item)) {
+          handleFilePress(id, param);
+        } else {
+          handleFolderPress(id, param);
+        }
+      }}
+      onLongPress={(file, type) => {
+        handleLongPress(file, type);
+      }}
+      onPressOut={handlePressOut}
+    />
+  );
+
   return (
-    <View style={{flex: 1}}>
-      <ScrollView style={{minHeight: '100%', backgroundColor: 'white'}}>
-        <View style={styles.container}>
-          <View
-            style={{
-              width: '100%',
-              // backgroundColor: 'red',
-              justifyContent: 'flex-start',
-              flexWrap: 'wrap',
-              alignItems: 'flex-start',
-              flexDirection: 'row',
-              rowGap: 10,
-            }}>
-            {data.map(item => {
-              // Vérify if item is a file or a folder
-              if (isFile(item)) {
-                const key = `file-${item.id}`;
-                return (
-                  <React.Fragment key={key}>
-                    <FileThumbnail
-                      data={item}
-                      onSelect={(id, url) => {
-                        handleFilePress(id, url);
-                      }}
-                      onLongPress={(file, type) => {
-                        handleLongPress(file, type);
-                      }}
-                      onPressOut={handlePressOut}
-                    />
-                  </React.Fragment>
-                );
-              } else {
-                const key = `folder-${item.id}`;
-                return (
-                  <React.Fragment key={key}>
-                    <FileThumbnail
-                      data={item}
-                      onSelect={(id, name) => {
-                        handleFolderPress(id, name);
-                      }}
-                      onLongPress={(file, type) => {
-                        handleLongPress(file, type);
-                      }}
-                      onPressOut={handlePressOut}
-                    />
-                  </React.Fragment>
-                );
-              }
-            })}
+    <ScrollView
+      style={{flex: 1, backgroundColor: colors.background}}
+      contentContainerStyle={styles.content}>
+      {isLoaded && data.length === 0 && (
+        <EmptyState
+          icon="library"
+          title="Ce dossier est vide"
+          message="Télécharge un média depuis l'onglet Explorer, ou crée un dossier avec le bouton + en haut."
+        />
+      )}
+      {folders.length > 0 && (
+        <View style={styles.section}>
+          <AppText variant="overline" color="tertiary">
+            Dossiers
+          </AppText>
+          <View style={[styles.grid, {rowGap: spacing.md}]}>
+            {folders.map(renderItem)}
           </View>
         </View>
-      </ScrollView>
-    </View>
+      )}
+      {files.length > 0 && (
+        <View style={styles.section}>
+          <AppText variant="overline" color="tertiary">
+            Médias · {files.length}
+          </AppText>
+          <View style={[styles.grid, {rowGap: spacing.xl}]}>
+            {files.map(renderItem)}
+          </View>
+        </View>
+      )}
+    </ScrollView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    backgroundColor: 'white',
-    alignItems: 'center',
-    justifyContent: 'center',
+  content: {
+    padding: spacing.lg,
+    paddingBottom: 160, // room for the reduced player
+    gap: spacing.xl,
+  },
+  section: {
+    gap: spacing.md,
+  },
+  grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
-    padding: 10,
-    width: '100%',
-    height: '100%',
-    minHeight: '100%',
+    columnGap: spacing.md,
   },
 });

@@ -8,6 +8,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {usePanResponder} from '@/hooks/usePanResponder';
 import {useCurrentUrl} from '@/hooks/useCurrentUrlContext';
 import {getFilePath, getFileUri, isAudioFile, isFile} from '@/utils/utils';
+import {colors, shadows} from '@/theme';
 
 interface MediaPlayerProps {
   uri: string;
@@ -27,7 +28,7 @@ export default function MediaPlayer({uri, id, isAudio}: MediaPlayerProps) {
   const currentName =
     files.find(file => file.id === id)?.name ?? title.replace(/\.[^.]+$/, '');
   const folderName =
-    getFilePath(uri).split('/').filter(Boolean).pop() ?? 'Accueil';
+    getFilePath(uri).split('/').filter(Boolean).pop() ?? 'Bibliothèque';
   const {
     player,
     isPlaying,
@@ -160,9 +161,7 @@ export default function MediaPlayer({uri, id, isAudio}: MediaPlayerProps) {
             borderRadius: boxRadius,
             overflow: 'hidden',
             backgroundColor: 'black',
-            boxShadow: isAtBottom
-              ? '0px 4px 14px rgba(0, 0, 0, 0.3)'
-              : undefined,
+            boxShadow: isAtBottom ? shadows.raised : undefined,
           }}>
           <VideoView
             ref={videoRef}
@@ -206,7 +205,7 @@ export default function MediaPlayer({uri, id, isAudio}: MediaPlayerProps) {
             style={{
               width: '100%',
               flex: 1,
-              backgroundColor: 'white',
+              backgroundColor: colors.background,
               opacity: listOpacity,
             }}>
             <PlayerPlaylist

@@ -1,24 +1,21 @@
 import React, {useState} from 'react';
-import {
-  View,
-  Text,
-  Pressable,
-  Alert,
-  TouchableOpacity,
-  StyleSheet,
-  Dimensions,
-  TextInput,
-} from 'react-native';
+import {Alert, View} from 'react-native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {StackActions} from '@react-navigation/native';
 import {FileExplorerStack} from '@/screens/HomeScreen';
 import WebScreen from '@/screens/WebScreen';
-import PlayerBtn from '@/components/Buttons/PlayerBtn';
 import createFolder from '@/functions/Folders';
 import {useNavigationContext} from '@/hooks/useHeaderContext';
 import {useRefreshContext} from '@/hooks/useRefreshHomeContext';
-
-const screenHeight = Dimensions.get('screen').height;
+import ActionSheet from '@/components/ui/ActionSheet';
+import Button from '@/components/ui/Button';
+import Dialog from '@/components/ui/Dialog';
+import EmptyState from '@/components/ui/EmptyState';
+import Icon from '@/components/ui/Icon';
+import IconButton from '@/components/ui/IconButton';
+import TextField from '@/components/ui/TextField';
+import {colors, spacing, typography} from '@/theme';
+import {IconName} from '@/theme/icons';
 
 type RootTabParamList = {
   Home: undefined;
@@ -26,80 +23,23 @@ type RootTabParamList = {
   Settings: undefined;
 };
 
-interface MenuOptionProps {
-  label: string;
-  onPress: () => void;
-  isLastOption?: boolean;
-}
-
-interface MenuOverlayProps {
-  visible: boolean;
-  onClose: () => void;
-  createFolder: () => void;
-}
-
 const Tab = createBottomTabNavigator<RootTabParamList>();
 
-const HeaderButton = ({onOpen}: {onOpen: () => void}) => {
-  return (
-    <PlayerBtn
-      onPress={onOpen}
-      size={30}
-      svgPaths={[
-        'M6 10c-1.1 0-2 .9-2 2s.9 2 2 2s2-.9 2-2s-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2s2-.9 2-2s-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2s2-.9 2-2s-.9-2-2-2z',
-      ]}
-      style={{marginRight: 20, borderRadius: 100}}
-      fill="red"
-    />
+const tabIcon = (name: IconName) => {
+  const TabIcon = ({color, size}: {color: string; size: number}) => (
+    <Icon name={name} color={color} size={size} />
   );
+  return TabIcon;
 };
 
-const MenuOption = ({label, onPress, isLastOption}: MenuOptionProps) => {
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      style={[styles.menuOption, isLastOption && styles.lastMenuOption]}>
-      <Text style={styles.menuText}>{label}</Text>
-    </TouchableOpacity>
-  );
-};
-
-const MenuOverlay = ({visible, onClose, createFolder}: MenuOverlayProps) => {
-  if (!visible) return null;
-
-  return (
-    <TouchableOpacity
-      activeOpacity={1}
-      onPress={onClose}
-      style={styles.overlay}>
-      <View style={styles.menuContainer}>
-        <MenuOption label="Ajouter depuis Fichiers" onPress={onClose} />
-        <MenuOption label="Ajouter depuis la galerie" onPress={onClose} />
-        <MenuOption label="Choisir plusieurs éléments" onPress={onClose} />
-        <MenuOption
-          label="Créer un dossier"
-          onPress={createFolder}
-          isLastOption
-        />
-      </View>
-
-      <View style={styles.menuContainer}>
-        <MenuOption label="Annuler" onPress={onClose} isLastOption />
-      </View>
-    </TouchableOpacity>
-  );
-};
-
-const ModalCreateDirectory = ({onClose}: {onClose: () => void}) => {
+const CreateFolderDialog = ({onClose}: {onClose: () => void}) => {
   const {folderId} = useNavigationContext();
   const [folderName, setFolderName] = useState('');
   const {triggerRefresh} = useRefreshContext();
-  console.log('id du dossier de création : ' + folderId);
 
   // async function to handle Create button cause onPress can't be a promise
   const handleCreatePress = async () => {
     try {
-      console.log(folderName);
       await createFolder(folderName.trim(), folderId || null);
       triggerRefresh();
       // if good close modal
@@ -114,112 +54,125 @@ const ModalCreateDirectory = ({onClose}: {onClose: () => void}) => {
   };
 
   return (
-    <View
-      style={{
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        width: '100%',
-        height: '100%',
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
-      }}>
-      <View
-        style={{
-          backgroundColor: '#fff',
-          width: '70%',
-          borderRadius: 10,
-          justifyContent: 'center',
-          alignItems: 'center',
-          paddingTop: 30,
-          marginBottom: 200,
-        }}>
-        <Text style={{fontSize: 20, fontWeight: 'bold', marginBottom: 20}}>
-          Créer un dossier
-        </Text>
-        <TextInput
-          autoFocus={true}
-          onChangeText={setFolderName}
-          placeholder="Nom du dossier"
-          style={{
-            borderWidth: 1,
-            borderColor: '#ccc',
-            padding: 10,
-            width: '90%',
-            marginBottom: 20,
-          }}
-        />
-        <View style={{flexDirection: 'row', width: '100%'}}>
-          <Pressable
-            style={{
-              backgroundColor: '#ccc',
-              padding: 10,
-              width: '50%',
-              borderBottomLeftRadius: 10,
-              borderRightWidth: 1,
-              borderColor: 'white',
-            }}
-            onPress={onClose}>
-            <Text style={{textAlign: 'center'}}>Annuler</Text>
-          </Pressable>
-          <Pressable
-            style={{
-              backgroundColor: '#ccc',
-              padding: 10,
-              width: '50%',
-              borderBottomRightRadius: 10,
-            }}
-            onPress={handleCreatePress}>
-            <Text style={{textAlign: 'center'}}>Créer</Text>
-          </Pressable>
-        </View>
-      </View>
-    </View>
+    <Dialog
+      visible
+      title="Nouveau dossier"
+      onClose={onClose}
+      actions={
+        <>
+          <Button title="Annuler" variant="ghost" onPress={onClose} />
+          <Button
+            title="Créer"
+            onPress={handleCreatePress}
+            disabled={!folderName.trim()}
+          />
+        </>
+      }>
+      <TextField
+        autoFocus
+        value={folderName}
+        onChangeText={setFolderName}
+        onSubmitEditing={handleCreatePress}
+        placeholder="Nom du dossier"
+        returnKeyType="done"
+      />
+    </Dialog>
   );
 };
 
 export const BottomTab = () => {
   const [menuVisible, setMenuVisible] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
-  // const { currentTitle , setCurrentTitle } = useCurrentTitle();
   const {currentTitle, canGoBack} = useNavigationContext();
-
-  const closeAll = () => {
-    setModalVisible(false);
-    setMenuVisible(false);
-  };
 
   return (
     <>
-      <Tab.Navigator>
+      <Tab.Navigator
+        screenOptions={{
+          headerStyle: {backgroundColor: colors.background},
+          headerShadowVisible: false,
+          headerTitleAlign: 'left',
+          headerTitleStyle: {...typography.title, color: colors.textPrimary},
+          tabBarStyle: {
+            backgroundColor: colors.surface,
+            borderTopColor: colors.border,
+          },
+          tabBarActiveTintColor: colors.accent,
+          tabBarInactiveTintColor: colors.textTertiary,
+          tabBarLabelStyle: typography.caption,
+        }}>
         <Tab.Screen
           name="Home"
           options={({navigation}) => ({
             title: currentTitle,
+            tabBarLabel: 'Bibliothèque',
+            tabBarIcon: tabIcon('library'),
             headerLeft: () =>
               canGoBack && <BackButton navigation={navigation} />,
             headerRight: () => (
-              <HeaderButton onOpen={() => setMenuVisible(true)} />
+              <IconButton
+                icon="add"
+                label="Ajouter"
+                variant="filled"
+                size={22}
+                onPress={() => setMenuVisible(true)}
+                style={{marginRight: spacing.lg}}
+              />
             ),
           })}
           component={FileExplorerStack}
         />
-
-        {/* </Tab.Screen> */}
         <Tab.Screen
           name="Profile"
           component={WebScreen}
-          options={{headerShown: false}}
+          options={{
+            headerShown: false,
+            tabBarLabel: 'Explorer',
+            tabBarIcon: tabIcon('explore'),
+          }}
         />
-        <Tab.Screen name="Settings" component={SettingsScreen} />
+        <Tab.Screen
+          name="Settings"
+          component={SettingsScreen}
+          options={{
+            title: 'Réglages',
+            tabBarIcon: tabIcon('settings'),
+          }}
+        />
       </Tab.Navigator>
-      <MenuOverlay
+      <ActionSheet
         visible={menuVisible}
+        title="Ajouter à ce dossier"
         onClose={() => setMenuVisible(false)}
-        createFolder={() => setModalVisible(true)}
+        options={[
+          {
+            label: 'Depuis Fichiers',
+            icon: 'fileAdd',
+            onPress: () => setMenuVisible(false),
+          },
+          {
+            label: 'Depuis la galerie',
+            icon: 'photoLibrary',
+            onPress: () => setMenuVisible(false),
+          },
+          {
+            label: 'Choisir plusieurs éléments',
+            icon: 'selectAll',
+            onPress: () => setMenuVisible(false),
+          },
+          {
+            label: 'Créer un dossier',
+            icon: 'folderAdd',
+            onPress: () => {
+              setMenuVisible(false);
+              setModalVisible(true);
+            },
+          },
+        ]}
       />
-      {modalVisible && <ModalCreateDirectory onClose={closeAll} />}
+      {modalVisible && (
+        <CreateFolderDialog onClose={() => setModalVisible(false)} />
+      )}
     </>
   );
 };
@@ -243,57 +196,26 @@ const BackButton = ({navigation}: {navigation: any}) => {
   };
 
   return (
-    <PlayerBtn
+    <IconButton
+      icon="chevronLeft"
+      label="Dossier parent"
+      size={28}
       onPress={handleGoBack}
-      size={30}
-      svgPaths={['M11.67 3.87L9.9 2.1L0 12l9.9 9.9l1.77-1.77L3.54 12z']}
-      style={{borderRadius: 100, marginLeft: 20}}
-      fill="#2F7CF6"
+      style={{marginLeft: spacing.sm}}
     />
   );
 };
 
 const SettingsScreen = () => {
   return (
-    <View style={{flex: 1, alignItems: 'center', justifyContent: 'center'}}>
-      <Text> settings </Text>
+    <View style={{flex: 1, justifyContent: 'center'}}>
+      <EmptyState
+        icon="settings"
+        title="Bientôt disponible"
+        message="Les réglages de l'application arriveront ici."
+      />
     </View>
   );
 };
-
-const styles = StyleSheet.create({
-  overlay: {
-    position: 'absolute',
-    width: '100%',
-    height: screenHeight,
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    paddingBottom: 20,
-  },
-  menuContainer: {
-    backgroundColor: '#fff',
-    marginBottom: 10,
-    paddingVertical: 10,
-    // paddingHorizontal: 10,
-    width: '95%',
-    borderRadius: 10,
-  },
-  menuOption: {
-    paddingTop: 15,
-    backgroundColor: 'white',
-    borderBottomColor: '#ccc',
-    borderBottomWidth: 1,
-    height: 50,
-  },
-  menuText: {
-    fontSize: 18,
-    textAlign: 'center',
-    color: 'red',
-  },
-  lastMenuOption: {
-    borderBottomWidth: 0,
-  },
-});
 
 export default BottomTab;

@@ -1,20 +1,15 @@
 import React, {useState, useEffect} from 'react';
-import {
-  Text,
-  View,
-  Pressable,
-  TextInput,
-  Button,
-  Modal,
-  Dimensions,
-  Alert,
-  ActivityIndicator,
-} from 'react-native';
+import {View, Pressable, Modal, Alert, ScrollView, StyleSheet} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as FileSystem from 'expo-file-system/legacy';
 import {insertFile, fetchFiles} from '@/functions/Files';
 import {getFolderInfo} from '@/functions/Folders';
-import FileThumbnail from '@/components/FileThumnail';
-import PlayerBtn from '@/components/Buttons/PlayerBtn';
+import AppText from '@/components/ui/AppText';
+import Button from '@/components/ui/Button';
+import Icon from '@/components/ui/Icon';
+import IconButton from '@/components/ui/IconButton';
+import TextField from '@/components/ui/TextField';
+import {colors, radius, shadows, spacing} from '@/theme';
 import * as Thumb from 'expo-video-thumbnails';
 import {API_URL} from '@/utils/config';
 import {downloadMedia} from '@/functions/Download';
@@ -55,7 +50,7 @@ export const DownloadModal = ({
   mediaInfos,
 }: DLModal) => {
   const [folders, setFolders] = useState<FolderType[]>([]);
-  const windowWidth = Dimensions.get('window').width;
+  const insets = useSafeAreaInsets();
   const [currentFolder, setCurrentFolder] = useState<FolderType | null>(null);
   const [finalTitle, setFinalTitle] = useState(mediaInfos.title);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -183,135 +178,183 @@ export const DownloadModal = ({
     }
   };
 
+  const destinationName = currentFolder ? currentFolder.name : 'Bibliothèque';
+
   return (
     <>
-      {modalVisible && (
-        <View
-          style={{
-            position: 'absolute',
-            left: '50%',
-            top: '90%',
-            transform: [{translateX: -160}, {translateY: -100}],
-            backgroundColor: 'darkgray',
-            width: 320,
-            height: 100,
-            zIndex: 9999,
-          }}>
-          <Text>Voulez-vous télécharger ce média ?</Text>
-          <Button
-            title="Télécharger"
-            onPress={() => setDirectoryModalVisible(true)}
-          />
-          <Button
-            title="Fermer"
-            onPress={() => {
-              setModalVisible(false);
-            }}
-          />
+      {/* proposal shown above the navigation bar when a media starts playing */}
+      {modalVisible && !directoryModalVisible && (
+        <View style={styles.toast}>
+          <View style={{flexDirection: 'row', alignItems: 'center', gap: spacing.md}}>
+            <View style={styles.toastIcon}>
+              <Icon name="download" size={22} color={colors.accent} />
+            </View>
+            <View style={{flex: 1}}>
+              <AppText variant="bodyStrong">Média détecté</AppText>
+              <AppText variant="caption" color="secondary" numberOfLines={1}>
+                {finalTitle || mediaInfos.url}
+              </AppText>
+            </View>
+          </View>
+          <View style={{flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm}}>
+            <Button
+              title="Ignorer"
+              variant="ghost"
+              onPress={() => {
+                setModalVisible(false);
+              }}
+            />
+            <Button
+              title="Télécharger"
+              icon="download"
+              onPress={() => setDirectoryModalVisible(true)}
+            />
+          </View>
         </View>
       )}
       {directoryModalVisible && (
-        <Modal animationType="slide" transparent={true}>
+        <Modal
+          animationType="slide"
+          transparent
+          statusBarTranslucent
+          navigationBarTranslucent
+          onRequestClose={() => setDirectoryModalVisible(false)}>
           <View
             style={{
               flex: 1,
-              justifyContent: 'center',
-              alignItems: 'center',
-              marginTop: 22,
-              backgroundColor: 'rgba(0, 0, 0, 0.5)', // Fond semi-transparent
+              backgroundColor: colors.background,
+              paddingTop: insets.top,
+              paddingBottom: insets.bottom + spacing.lg,
             }}>
-            <View
-              style={{
-                width: windowWidth, // Largeur du contenu du modal
-                height: '100%', // Hauteur du contenu du modal
-                backgroundColor: '#292929', // Couleur de fond du contenu
-                borderRadius: 10, // Bordures arrondies
-                paddingVertical: 20, // Espace interne
-                alignItems: 'center', // Centrer horizontalement le contenu
-                shadowColor: '#000', // Ombre
-                shadowOffset: {width: 0, height: 2},
-                shadowOpacity: 0.25,
-                shadowRadius: 4,
-                elevation: 5,
-              }}>
-              <View
-                style={{borderBottomWidth: 2, paddingBottom: 6, width: '100%'}}>
-                <Text
-                  style={{fontSize: 20, fontWeight: 'bold', marginBottom: 20}}>
-                  Nom du fichier :{' '}
-                </Text>
-                <TextInput
-                  value={finalTitle}
-                  onChangeText={setFinalTitle}
-                  style={{borderWidth: 2, width: 300}}
-                />
-              </View>
-
-              <Text
-                style={{fontSize: 20, fontWeight: 'bold', marginBottom: 20}}>
-                Choisissez un dossier
-              </Text>
-
-              <View
-                style={{
-                  width: '100%',
-                  height: '60%',
-                  backgroundColor: 'red',
-                  alignItems: 'center',
-                  justifyContent: 'flex-start',
-                  flexDirection: 'row',
-                  flexWrap: 'wrap',
-                  padding: 10,
-                }}>
-                <View
-                  style={{
-                    width: '100%',
-                    height: '10%',
-                    backgroundColor: 'blue',
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                  }}>
-                  <PlayerBtn
-                    onPress={() => handleBackClick()}
-                    size={30}
-                    svgPaths={[
-                      'M11.67 3.87L9.9 2.1L0 12l9.9 9.9l1.77-1.77L3.54 12z',
-                    ]}
-                    style={{borderRadius: 100, marginLeft: 20}}
-                    fill="#2F7CF6"
-                  />
-                  <Text>{currentFolder ? currentFolder.name : 'Racine'}</Text>
-                </View>
-                {folders.map(item => {
-                  return (
-                    <React.Fragment key={item.id}>
-                      <FileThumbnail
-                        data={item}
-                        onSelect={() => handleFolderClick(item.id)}
-                        onLongPress={() => {}}
-                        onPressOut={() => {}}
-                      />
-                    </React.Fragment>
-                  );
-                })}
-              </View>
-
-              <View>
-                {isDownloading ? (
-                  <ActivityIndicator />
-                ) : (
-                  <Pressable onPress={handleDownload}>
-                    <Text>Télécharger ici</Text>
-                  </Pressable>
-                )}
-                <Pressable onPress={() => setDirectoryModalVisible(false)}>
-                  <Text>Fermer</Text>
-                </Pressable>
-              </View>
+            <View style={styles.header}>
+              <IconButton
+                icon="close"
+                label="Fermer"
+                onPress={() => setDirectoryModalVisible(false)}
+              />
+              <AppText variant="headline">Enregistrer le média</AppText>
             </View>
+
+            <ScrollView
+              style={{flex: 1}}
+              contentContainerStyle={{padding: spacing.lg, gap: spacing.xl}}
+              keyboardShouldPersistTaps="handled">
+              <TextField
+                label="Nom du fichier"
+                value={finalTitle}
+                onChangeText={setFinalTitle}
+              />
+
+              <View style={{gap: spacing.sm}}>
+                <AppText variant="overline" color="tertiary">
+                  Destination
+                </AppText>
+                <View style={styles.folderList}>
+                  <View style={[styles.row, styles.separator]}>
+                    {currentFolder ? (
+                      <IconButton
+                        icon="chevronLeft"
+                        label="Dossier parent"
+                        onPress={() => handleBackClick()}
+                        style={{marginLeft: -spacing.sm}}
+                      />
+                    ) : (
+                      <Icon name="library" size={22} color={colors.accent} />
+                    )}
+                    <AppText variant="bodyStrong" numberOfLines={1} style={{flex: 1}}>
+                      {destinationName}
+                    </AppText>
+                  </View>
+                  {folders.length === 0 ? (
+                    <AppText
+                      variant="caption"
+                      color="tertiary"
+                      style={{padding: spacing.lg}}>
+                      Aucun sous-dossier
+                    </AppText>
+                  ) : (
+                    folders.map((item, index) => (
+                      <Pressable
+                        key={item.id}
+                        onPress={() => handleFolderClick(item.id)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Ouvrir le dossier ${item.name}`}
+                        style={({pressed}) => [
+                          styles.row,
+                          index < folders.length - 1 && styles.separator,
+                          pressed && {backgroundColor: colors.surfaceHighlight},
+                        ]}>
+                        <Icon name="folder" size={22} color={colors.textSecondary} />
+                        <AppText numberOfLines={1} style={{flex: 1}}>
+                          {item.name}
+                        </AppText>
+                        <Icon name="chevronRight" size={20} color={colors.textTertiary} />
+                      </Pressable>
+                    ))
+                  )}
+                </View>
+              </View>
+            </ScrollView>
+
+            <Button
+              title={`Télécharger dans « ${destinationName} »`}
+              icon="download"
+              loading={isDownloading}
+              disabled={!finalTitle.trim()}
+              onPress={handleDownload}
+              style={{marginHorizontal: spacing.lg}}
+            />
           </View>
         </Modal>
       )}
     </>
   );
 };
+
+const styles = StyleSheet.create({
+  toast: {
+    position: 'absolute',
+    left: spacing.md,
+    right: spacing.md,
+    bottom: 64, // above the navigation bar of the browser
+    zIndex: 9999,
+    padding: spacing.lg,
+    gap: spacing.md,
+    borderRadius: radius.xl,
+    backgroundColor: colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: colors.border,
+    boxShadow: shadows.raised,
+  },
+  toastIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.accentSoft,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+  },
+  folderList: {
+    overflow: 'hidden',
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    minHeight: 52,
+    paddingHorizontal: spacing.lg,
+  },
+  separator: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+});

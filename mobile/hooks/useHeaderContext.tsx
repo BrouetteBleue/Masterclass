@@ -7,7 +7,7 @@ import {
 } from 'react';
 
 const NavigationContext = createContext({
-  currentTitle: 'Home',
+  currentTitle: 'Bibliothèque',
   canGoBack: false,
   folderId: null as number | null,
   setCurrentTitle: (title: string) => {},
@@ -20,7 +20,7 @@ export const useNavigationContext = () => {
 };
 
 export const NavigationProvider = ({children}: {children: ReactNode}) => {
-  const [currentTitle, setCurrentTitle] = useState('Home');
+  const [currentTitle, setCurrentTitle] = useState('Bibliothèque');
   const [canGoBack, setCanGoBack] = useState(false);
   const [folderId, setFolderId] = useState<number | null>(null);
 

@@ -1,10 +1,12 @@
 // Title of the current media and list of the files, displayed under the player
 import React from 'react';
-import {FlatList, Image, Pressable, StyleSheet, Text, View} from 'react-native';
-import Svg, {Path} from 'react-native-svg';
+import {FlatList, Pressable, StyleSheet, View} from 'react-native';
 import {isAudioFile} from '@/utils/utils';
-
-const ACCENT = '#2F7CF6';
+import {formatDuration, formatName} from '@/utils/format';
+import AppText from '@/components/ui/AppText';
+import Artwork from '@/components/ui/Artwork';
+import Icon from '@/components/ui/Icon';
+import {colors, radius, spacing, typography} from '@/theme';
 
 interface PlayerPlaylistProps {
   title: string;
@@ -13,16 +15,6 @@ interface PlayerPlaylistProps {
   currentId: number;
   onSelect: (file: FileType) => void;
 }
-
-const formatDuration = (duration: number): string => {
-  const total = Math.round(duration);
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = String(total % 60).padStart(2, '0');
-  return hours > 0
-    ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}`
-    : `${minutes}:${seconds}`;
-};
 
 const PlaylistItem = ({
   file,
@@ -46,34 +38,34 @@ const PlaylistItem = ({
         pressed && styles.pressedItem,
       ]}>
       <View style={styles.thumbnail}>
-        <Image
-          source={
-            file.thumbnail
-              ? {uri: file.thumbnail}
-              : require('@/assets/music.png')
-          }
-          resizeMode={file.thumbnail ? 'cover' : 'contain'}
-          style={styles.image}
+        <Artwork
+          kind={isAudio ? 'audio' : 'video'}
+          uri={file.thumbnail}
+          iconSize={24}
+          rounded={radius.sm + 2}
+          style={StyleSheet.absoluteFill}
         />
         {file.duration > 0 && (
-          <Text style={styles.duration}>{formatDuration(file.duration)}</Text>
+          <AppText variant="caption" color="white" style={styles.duration}>
+            {formatDuration(file.duration)}
+          </AppText>
         )}
       </View>
       <View style={styles.itemTexts}>
-        <Text
+        <AppText
+          variant="label"
           numberOfLines={2}
-          style={[styles.itemName, isCurrent && styles.currentText]}>
-          {file.name}
-        </Text>
-        <Text style={[styles.itemInfo, isCurrent && styles.currentText]}>
+          color={isCurrent ? 'accent' : 'primary'}>
+          {formatName(file.name)}
+        </AppText>
+        <AppText
+          variant="caption"
+          color={isCurrent ? 'accent' : 'tertiary'}
+          style={{marginTop: spacing.xxs}}>
           {isCurrent ? 'En cours' : isAudio ? 'Audio' : 'Vidéo'}
-        </Text>
+        </AppText>
       </View>
-      {isCurrent && (
-        <Svg width={20} height={20} viewBox="0 0 24 24">
-          <Path fill={ACCENT} d="M5 10h3v10H5zM10.5 4h3v16h-3zM16 13h3v7h-3z" />
-        </Svg>
-      )}
+      {isCurrent && <Icon name="equalizer" size={20} color={colors.accent} />}
     </Pressable>
   );
 };
@@ -88,13 +80,17 @@ export default function PlayerPlaylist({
   return (
     <>
       <View style={styles.header}>
-        <Text numberOfLines={2} style={styles.title}>
-          {title}
-        </Text>
-        <Text numberOfLines={1} style={styles.subtitle}>
+        <AppText variant="headline" numberOfLines={2}>
+          {formatName(title)}
+        </AppText>
+        <AppText
+          variant="caption"
+          color="secondary"
+          numberOfLines={1}
+          style={{marginTop: spacing.xs}}>
           {folderName} · {files.length}{' '}
           {files.length > 1 ? 'fichiers' : 'fichier'}
-        </Text>
+        </AppText>
       </View>
       <FlatList
         data={files}
@@ -116,80 +112,47 @@ export default function PlayerPlaylist({
 
 const styles = StyleSheet.create({
   header: {
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#DADDE3',
-  },
-  title: {
-    fontSize: 18,
-    lineHeight: 24,
-    fontWeight: '700',
-    color: '#15181E',
-  },
-  subtitle: {
-    marginTop: 2,
-    fontSize: 13,
-    color: '#646B78',
+    borderBottomColor: colors.border,
   },
   list: {
     flex: 1,
   },
   listContent: {
-    padding: 8,
-    paddingBottom: 24,
+    padding: spacing.sm,
+    paddingBottom: spacing.xl,
   },
   item: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 8,
-    borderRadius: 12,
+    padding: spacing.sm,
+    borderRadius: radius.md,
   },
   currentItem: {
-    backgroundColor: '#EAF2FF',
+    backgroundColor: colors.accentSoft,
   },
   pressedItem: {
-    backgroundColor: '#E6E9EE',
+    backgroundColor: colors.surfaceHighlight,
   },
   thumbnail: {
-    width: 104,
+    width: 112,
     aspectRatio: 16 / 9,
-    borderRadius: 8,
-    overflow: 'hidden',
-    backgroundColor: '#DFF1ED', // background of music.png
-  },
-  image: {
-    width: '100%',
-    height: '100%',
   },
   duration: {
     position: 'absolute',
-    right: 4,
-    bottom: 4,
-    paddingHorizontal: 4,
-    borderRadius: 4,
+    right: spacing.xs,
+    bottom: spacing.xs,
+    paddingHorizontal: spacing.xs,
+    borderRadius: radius.sm,
     overflow: 'hidden',
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
-    color: 'white',
-    fontSize: 11,
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    fontSize: typography.caption.fontSize - 1,
     fontVariant: ['tabular-nums'],
   },
   itemTexts: {
     flex: 1,
-    marginHorizontal: 12,
-  },
-  itemName: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '500',
-    color: '#15181E',
-  },
-  itemInfo: {
-    marginTop: 2,
-    fontSize: 13,
-    color: '#646B78',
-  },
-  currentText: {
-    color: '#1D63D1',
+    marginHorizontal: spacing.md,
   },
 });

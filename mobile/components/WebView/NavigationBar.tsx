@@ -1,15 +1,12 @@
 import React, {useState} from 'react';
-import {
-  View,
-  Share,
-  Button,
-  Modal,
-  FlatList,
-  TouchableOpacity,
-  Text,
-  Pressable,
-  StyleSheet,
-} from 'react-native';
+import {View, Share, Modal, FlatList, Pressable, StyleSheet} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import AppText from '@/components/ui/AppText';
+import Button from '@/components/ui/Button';
+import EmptyState from '@/components/ui/EmptyState';
+import Icon from '@/components/ui/Icon';
+import IconButton from '@/components/ui/IconButton';
+import {colors, spacing} from '@/theme';
 import {insertWindow} from '@/functions/Windows';
 import {getWindows} from '@/functions/Windows';
 
@@ -27,6 +24,7 @@ export const NavigationBar = ({
 }: WVNavigationBar) => {
   const [showWindowsModal, setShowWindowsModal] = useState(false);
   const [windows, setWindows] = useState<BrowserWindow[]>([]);
+  const insets = useSafeAreaInsets();
 
   const addWindow = (url: string) => {
     const newWindow: BrowserWindow = {
@@ -69,60 +67,113 @@ export const NavigationBar = ({
   };
 
   const renderWindowItem = ({item, index}: windowItemProps) => (
-    <TouchableOpacity
-      style={styles.windowItem}
+    <Pressable
+      style={({pressed}) => [
+        styles.windowItem,
+        pressed && {backgroundColor: colors.surfaceHighlight},
+      ]}
       onPress={() => selectWindow(index)}>
-      <Text>{item.url}</Text>
-    </TouchableOpacity>
+      <Icon name="tabs" size={20} color={colors.textSecondary} />
+      <AppText numberOfLines={1} style={{flex: 1}}>
+        {item.url}
+      </AppText>
+    </Pressable>
   );
 
   return (
     <>
-      <View
-        style={{
-          flexDirection: 'row',
-          justifyContent: 'space-around',
-          padding: 10,
-        }}>
-        <Button title="Back" onPress={goBack} disabled={!canGoBack} />
-        <Button title="Forward" onPress={goForward} disabled={!canGoForward} />
-        <Button title="Share" onPress={share} />
-        <Button title="Fenêtres" onPress={() => handleShowWindows()} />
+      <View style={styles.navBar}>
+        <IconButton
+          icon="arrowBack"
+          label="Page précédente"
+          onPress={goBack}
+          disabled={!canGoBack}
+        />
+        <IconButton
+          icon="arrowForward"
+          label="Page suivante"
+          onPress={goForward}
+          disabled={!canGoForward}
+        />
+        <IconButton icon="share" label="Partager" onPress={share} />
+        <IconButton
+          icon="tabs"
+          label="Fenêtres"
+          onPress={() => handleShowWindows()}
+        />
       </View>
       <Modal
         visible={showWindowsModal}
+        animationType="slide"
+        backdropColor={colors.background}
+        statusBarTranslucent
+        navigationBarTranslucent
         onRequestClose={() => setShowWindowsModal(false)}>
-        <Pressable onPress={() => setShowWindowsModal(false)}>
-          <Text>X</Text>
-        </Pressable>
-        <FlatList
-          data={windows}
-          renderItem={renderWindowItem}
-          keyExtractor={(item, index) => index.toString()}
-        />
-        <Button
-          title="Ajouter Fenêtre"
-          onPress={() => addWindow('https://m.soundcloud.com/')}
-        />
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: colors.background,
+            paddingTop: insets.top,
+            paddingBottom: insets.bottom + spacing.lg,
+          }}>
+          <View style={styles.modalHeader}>
+            <AppText variant="title" style={{flex: 1}}>
+              Fenêtres
+            </AppText>
+            <IconButton
+              icon="close"
+              label="Fermer"
+              variant="filled"
+              size={20}
+              onPress={() => setShowWindowsModal(false)}
+            />
+          </View>
+          <FlatList
+            data={windows}
+            renderItem={renderWindowItem}
+            keyExtractor={(item, index) => index.toString()}
+            ListEmptyComponent={
+              <EmptyState
+                icon="tabs"
+                title="Aucune fenêtre"
+                message="Les fenêtres ouvertes apparaîtront ici."
+              />
+            }
+          />
+          <Button
+            title="Nouvelle fenêtre"
+            icon="add"
+            variant="secondary"
+            onPress={() => addWindow('https://m.soundcloud.com/')}
+            style={{marginHorizontal: spacing.lg}}
+          />
+        </View>
       </Modal>
     </>
   );
 };
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   navBar: {
     flexDirection: 'row',
     justifyContent: 'space-around',
-    padding: 10,
+    paddingVertical: spacing.xs,
+    backgroundColor: colors.surface,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
   },
   windowItem: {
-    padding: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#ddd',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
   },
 });

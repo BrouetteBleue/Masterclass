@@ -1,15 +1,13 @@
-import {
-  StyleSheet,
-  Text,
-  View,
-  Pressable,
-  Image,
-  Dimensions,
-} from 'react-native';
+import {Pressable, View} from 'react-native';
 import React from 'react';
-import PlayBtn from '../assets/PlayBtn';
 import {isFile, getFileType, getFileUri} from '@/utils/utils';
 import {FocussedFileType} from '@/utils/constants';
+import {formatDuration, formatName, formatSize} from '@/utils/format';
+import AppText from '@/components/ui/AppText';
+import Artwork, {getArtworkKind} from '@/components/ui/Artwork';
+import Icon from '@/components/ui/Icon';
+import {useGridItemWidth} from '@/hooks/useGridItemWidth';
+import {colors, motion, radius, spacing} from '@/theme';
 
 interface FileThumbnailProps {
   data: FileType | FolderType;
@@ -24,15 +22,7 @@ export default function FileThumbnail({
   onLongPress,
   onPressOut,
 }: FileThumbnailProps) {
-  const getThumbnail = () => {
-    if (!isFile(data)) {
-      return require('@/assets/folder.png');
-    }
-    return data.thumbnail
-      ? {uri: data.thumbnail}
-      : require('@/assets/music.png');
-  };
-  const thumbnail = getThumbnail();
+  const itemWidth = useGridItemWidth();
 
   const handleClick = () => {
     if (isFile(data)) {
@@ -51,107 +41,80 @@ export default function FileThumbnail({
     onLongPress(data, fileType);
   };
 
-  const handlePressOut = () => {
-    onPressOut();
-  };
-
-  function formatSize(bytes: number, decimals = 2): string {
-    if (bytes === 0) {
-      return '0 Bytes';
-    }
-
-    const k = 1024;
-    const dm = decimals < 0 ? 0 : decimals;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB'];
-
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
-  }
-
   if (!data.name) {
     return null;
   }
 
-  return (
-    <>
+  // a folder is a compact tile: the media are the heroes of the library
+  if (!isFile(data)) {
+    return (
       <Pressable
         onPress={handleClick}
         onLongPress={handleLongPress}
-        onPressOut={handlePressOut}
-        style={({pressed}) => [
-          {
-            position: 'relative',
-            width: '30%',
-            alignItems: 'center',
-            justifyContent: 'center',
-            marginVertical: 5,
-            marginHorizontal: '1.5%',
-            borderRadius: 10,
-            flexShrink: 0,
-            zIndex: 9999,
-          },
-        ]}>
-        {({pressed}) => (
+        onPressOut={onPressOut}
+        accessibilityRole="button"
+        accessibilityLabel={`Dossier ${data.name}`}
+        style={({pressed}) => ({
+          width: itemWidth,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: spacing.md,
+          padding: spacing.md,
+          borderRadius: radius.md,
+          backgroundColor: pressed ? colors.surfaceHighlight : colors.surface,
+          transform: [{scale: pressed ? motion.pressedScale : 1}],
+        })}>
+        <Icon name="folder" size={22} color={colors.textSecondary} />
+        <AppText variant="label" numberOfLines={1} style={{flex: 1}}>
+          {data.name}
+        </AppText>
+      </Pressable>
+    );
+  }
+
+  return (
+    <Pressable
+      onPress={handleClick}
+      onLongPress={handleLongPress}
+      onPressOut={onPressOut}
+      accessibilityRole="button"
+      accessibilityLabel={formatName(data.name)}
+      style={({pressed}) => ({
+        width: itemWidth,
+        transform: [{scale: pressed ? motion.pressedScale : 1}],
+      })}>
+      <View>
+        <Artwork
+          kind={getArtworkKind(data)}
+          uri={data.thumbnail}
+          style={{width: '100%', aspectRatio: 16 / 9}}
+        />
+        {data.duration > 0 && (
           <View
             style={{
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: 5,
-              borderRadius: 10,
+              position: 'absolute',
+              right: spacing.sm,
+              bottom: spacing.sm,
+              paddingHorizontal: spacing.xs + 2,
+              paddingVertical: spacing.xxs,
+              borderRadius: radius.sm,
+              backgroundColor: 'rgba(0, 0, 0, 0.72)',
             }}>
-            {thumbnail && (
-              <>
-                <View
-                  style={{
-                    width: '100%',
-                    aspectRatio: 1,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}>
-                  <Image
-                    source={thumbnail}
-                    style={{
-                      width: pressed ? '110%' : '100%',
-                      height: pressed ? '110%' : '100%',
-                      resizeMode: 'contain',
-                    }}
-                  />
-                </View>
-
-                {isFile(data) && (
-                  <View
-                    style={{
-                      position: 'absolute',
-                      top: '50%',
-                      left: '50%',
-                      transform: [{translateX: -15}, {translateY: -50}],
-                    }}>
-                    <PlayBtn name="play" />
-                  </View>
-                )}
-              </>
-            )}
-
-            {isFile(data) ? (
-              <>
-                <Text style={{textAlign: 'center'}}>
-                  {data.name.substring(0, 25)}.{data.extension}
-                </Text>
-                <Text>{data.date}</Text>
-                <Text>{formatSize(data.size)}</Text>
-              </>
-            ) : (
-              <>
-                <Text style={{textAlign: 'center'}}>
-                  {data.name.substring(0, 25)}
-                </Text>
-                <Text>{data.date}</Text>
-              </>
-            )}
+            <AppText variant="caption" color="white" style={{fontVariant: ['tabular-nums']}}>
+              {formatDuration(data.duration)}
+            </AppText>
           </View>
         )}
-      </Pressable>
-    </>
+      </View>
+      <AppText
+        variant="label"
+        numberOfLines={2}
+        style={{marginTop: spacing.sm}}>
+        {formatName(data.name)}
+      </AppText>
+      <AppText variant="caption" color="tertiary" style={{marginTop: spacing.xxs}}>
+        {data.extension.toUpperCase()} · {formatSize(data.size)}
+      </AppText>
+    </Pressable>
   );
 }

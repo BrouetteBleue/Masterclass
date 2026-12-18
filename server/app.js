@@ -9,9 +9,10 @@ const path = require('path');
 const app = express();
 
 app.use(cors());
-const privateKey = fs.readFileSync('keys/server.key', 'utf8');
-const certificate = fs.readFileSync('keys/server.cert', 'utf8');
-const credentials = { key: privateKey, cert: certificate };
+// HTTPS désactivé : à réactiver avec les fichiers keys/server.key et keys/server.cert
+// const privateKey = fs.readFileSync('keys/server.key', 'utf8');
+// const certificate = fs.readFileSync('keys/server.cert', 'utf8');
+// const credentials = { key: privateKey, cert: certificate };
 // const httpsServer = https.createServer(credentials, app);
 const httpServer = http.createServer(app);
 
@@ -50,7 +51,9 @@ const runYtDlp = (args, url) =>
   new Promise((resolve, reject) => {
     execFile(
       'yt-dlp',
-      ['--no-playlist', '--no-update', '--js-runtimes', 'node', ...args, '--', url.href],
+      // the Node running this server, whatever "node" is in the PATH of the
+      // terminal that started it: YouTube needs a recent one (22+)
+      ['--no-playlist', '--no-update', '--js-runtimes', `node:${process.execPath}`, ...args, '--', url.href],
       { env: { ...process.env, PYTHONIOENCODING: 'utf-8' } },
       (error, stdout, stderr) => {
         if (stderr) {

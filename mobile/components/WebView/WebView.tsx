@@ -1,6 +1,7 @@
 import React, {forwardRef, useState, useCallback} from 'react';
 import {WebView, WebViewNavigation} from 'react-native-webview';
 import {debounce} from 'lodash';
+import {colors} from '@/theme';
 
 interface WebViewProps {
   url: string;
@@ -146,7 +147,7 @@ export const WebViewComponent = forwardRef<WebView<object>, WebViewProps>(
           //     : null
           // }
           injectedJavaScript={injectedJavaScript}
-          style={{flex: 5, backgroundColor: 'green'}}
+          style={{flex: 5, backgroundColor: colors.background}}
           onMessage={onMessageHandler}
           onNavigationStateChange={onNavigationStateChange}
           originWhitelist={['*']}
