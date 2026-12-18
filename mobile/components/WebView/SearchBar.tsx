@@ -1,6 +1,7 @@
 import React, {ComponentRef, useRef, useState} from 'react';
 import {TextInput, View} from 'react-native';
 import IconButton from '@/components/ui/IconButton';
+import {toBrowserUrl} from '@/utils/url';
 import TextField from '@/components/ui/TextField';
 import {spacing} from '@/theme';
 
@@ -14,8 +15,13 @@ export const SearchBar = ({setSearchedUrl, onHome}: SearchBarProps) => {
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const submit = () => {
+    // an address is opened, anything else is searched on Google
+    const url = toBrowserUrl(textInputValue);
+    if (!url) {
+      return;
+    }
     inputRef.current?.blur(); // the page takes the screen: leave the field
-    setSearchedUrl(textInputValue);
+    setSearchedUrl(url);
   };
 
   return (
@@ -31,7 +37,7 @@ export const SearchBar = ({setSearchedUrl, onHome}: SearchBarProps) => {
       <TextField
         shape="pill"
         icon="search"
-        placeholder="Adresse d'un site"
+        placeholder="Rechercher ou saisir une adresse"
         containerStyle={{flex: 1}}
         onChangeText={text => setTextInputValue(text)}
         ref={inputRef}
