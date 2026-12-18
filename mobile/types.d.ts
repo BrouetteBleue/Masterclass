@@ -28,14 +28,6 @@ declare global {
     extension: string;
   };
 
-  type BrowserWindow = {
-    id: number;
-    name: string;
-    url: string;
-    preview: string;
-    date: Date;
-  };
-
   type DLModal = {
     modalVisible: boolean;
     setModalVisible: (visible: boolean) => void;
@@ -49,7 +41,9 @@ declare global {
     goForward: () => void;
     canGoBack: boolean;
     canGoForward: boolean;
-    loadUrl: (url: string) => void;
+    currentUrl: string; // what the share button sends
+    tabCount: number;
+    onShowTabs: () => void;
   };
 }
 export {};

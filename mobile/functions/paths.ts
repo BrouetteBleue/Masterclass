@@ -4,6 +4,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 // the app on iOS, so the database only stores paths relative to it.
 export const ROOT = FileSystem.documentDirectory ?? '';
 export const THUMBNAILS = 'thumbnails/';
+export const PREVIEWS = 'previews/'; // screenshots of the browser tabs
 
 export const toAbsolute = (relativePath: string) => ROOT + relativePath;
 

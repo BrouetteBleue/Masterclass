@@ -1,29 +1,78 @@
-/* eslint-disable */
-import React, {useState, useRef} from 'react';
+import React, {ComponentRef, useEffect, useRef, useState} from 'react';
+import {PixelRatio, Platform, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {WebView} from 'react-native-webview';
+import {captureRef} from 'react-native-view-shot';
 import {Lobby} from '@/components/WebView/Lobby';
 import {NavigationBar} from '@/components/WebView/NavigationBar';
 import {SearchBar} from '@/components/WebView/SearchBar';
 import {WebViewComponent} from '@/components/WebView/WebView';
 import {DownloadModal} from '@/components/WebView/DownloadModal';
+import LoadingBar from '@/components/WebView/LoadingBar';
+import PageError from '@/components/WebView/PageError';
+import TabOverview from '@/components/WebView/TabOverview';
+import {useBrowserTabs} from '@/hooks/useBrowserTabs';
 import {colors} from '@/theme';
 
 export default function WebScreen() {
-  const [uri, setUri] = useState('');
+  const browser = useBrowserTabs();
+  const {activeId, activeTab} = browser;
+  const [uri, setUri] = useState(''); // what the WebView loads, '' for the start page
   const webViewRef = useRef<WebView<object>>(null);
+  const pageRef = useRef<ComponentRef<typeof View>>(null); // captured for the tab preview
+  const [pageAspect, setPageAspect] = useState(1.6);
+  const [isTabOverviewVisible, setIsTabOverviewVisible] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [directoryModalVisible, setDirectoryModalVisible] = useState(false);
   const [mediaInfos, setMediaInfos] = useState({url: '', title: ''});
-  const [isWebViewVisible, setIsWebViewVisible] = useState(false);
   const [canGoBack, setCanGoBack] = useState(false);
   const [canGoForward, setCanGoForward] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null); // page loading
+  const [loadError, setLoadError] = useState<{
+    description: string;
+    code: number;
+  } | null>(null);
+  // page that failed: Android then loads its own error page at the same
+  // address, which must not hide our message
+  const errorUrl = useRef<string | null>(null);
 
   // page being displayed, and media already downloaded or ignored: the page keeps
   // telling us about the media it plays, it must not bring the proposal back
   const currentUrl = useRef('');
   const detectedUrl = useRef('');
   const handledUrls = useRef(new Set<string>());
+
+  const isWebViewVisible = uri !== '';
+
+  const clearError = () => {
+    errorUrl.current = null;
+    setLoadError(null);
+  };
+
+  // another tab is shown: load its page, with a history of its own
+  useEffect(() => {
+    if (!activeTab) {
+      return;
+    }
+    currentUrl.current = activeTab.url;
+    setUri(activeTab.url);
+    setCanGoBack(false);
+    setCanGoForward(false);
+    setProgress(null);
+    setModalVisible(false);
+    clearError();
+    // only when the tab changes, not when its page does
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeId]);
+
+  // open a page in the tab shown ('' shows the start page)
+  const openInTab = (url: string) => {
+    clearError();
+    setUri(url);
+    if (activeId !== null) {
+      browser.patchTab(activeId, {url, title: ''});
+    }
+  };
 
   const handleMediaInfos = (infos: {url: string; title: string}) => {
     detectedUrl.current = infos.url;
@@ -48,9 +97,12 @@ export default function WebScreen() {
     setModalVisible(visible);
   };
 
-  const handleUrlChange = (url: string) => {
+  const handleUrlChange = (url: string, title: string) => {
     currentUrl.current = url;
     setUri(url);
+    if (activeId !== null) {
+      browser.patchTab(activeId, {url, title});
+    }
     // a proposal is about the media of the page it was made on
     if (url !== detectedUrl.current) {
       setModalVisible(false);
@@ -58,28 +110,60 @@ export default function WebScreen() {
   };
 
   const goHome = () => {
-    setIsWebViewVisible(false);
     setModalVisible(false);
+    setProgress(null);
+    openInTab('');
   };
 
-  const redirectToWebsite = (url: string) => {
-    setIsWebViewVisible(true);
-    setUri(url);
-  };
-
-  const goBack = () => {
-    if (webViewRef.current) {
-      webViewRef.current.goBack();
+  const handleLoadStart = (url: string) => {
+    if (url === errorUrl.current) {
+      return;
     }
+    clearError();
+    setProgress(0);
   };
 
-  const goForward = () => {
-    if (webViewRef.current) webViewRef.current.goForward();
+  const handleLoadError = (description: string, code: number, url: string) => {
+    errorUrl.current = url;
+    setProgress(null);
+    setLoadError({description, code});
   };
 
-  const handleButtonPress = (url: string) => {
-    setUri(url);
-    setIsWebViewVisible(true);
+  const retry = () => {
+    clearError();
+    webViewRef.current?.reload();
+  };
+
+  // like Safari, the overview shows the page as it was when it was left
+  const showTabs = async () => {
+    if (isWebViewVisible && activeId !== null && !loadError) {
+      try {
+        const tmpUri = await captureRef(pageRef, {
+          format: 'jpg',
+          quality: 0.6,
+          // 320 dp wide: sharp on a card without a heavy file. The width is
+          // in pixels on Android and in points on iOS
+          width:
+            Platform.OS === 'android'
+              ? PixelRatio.getPixelSizeForLayoutSize(320)
+              : 320,
+        });
+        await browser.setPreview(activeId, tmpUri);
+      } catch (error) {
+        console.warn('Aperçu de l’onglet impossible', error); // the card shows an icon
+      }
+    }
+    setIsTabOverviewVisible(true);
+  };
+
+  const selectTab = (id: number) => {
+    setIsTabOverviewVisible(false);
+    browser.selectTab(id);
+  };
+
+  const newTab = async () => {
+    setIsTabOverviewVisible(false);
+    await browser.newTab();
   };
 
   return (
@@ -87,31 +171,59 @@ export default function WebScreen() {
       edges={['top']}
       style={{flex: 1, backgroundColor: colors.background}}>
       <SearchBar
-        setSearchedUrl={handleButtonPress}
+        setSearchedUrl={openInTab}
         onHome={isWebViewVisible ? goHome : undefined}
+        currentUrl={uri}
       />
-      {isWebViewVisible && (
-        <>
-          <WebViewComponent
-            ref={webViewRef}
-            url={uri}
-            setUrl={handleUrlChange}
-            setMediaInfos={handleMediaInfos}
-            setModalVisible={displayDlModal}
-            setCanGoBack={setCanGoBack}
-            setCanGoForward={setCanGoForward}
-          />
-          <NavigationBar
-            goBack={goBack}
-            goForward={goForward}
-            canGoBack={canGoBack}
-            canGoForward={canGoForward}
-            loadUrl={(url: string) => setUri(url)}
-          />
-        </>
-      )}
+      {isWebViewVisible && <LoadingBar progress={progress} />}
+      <View
+        ref={pageRef}
+        collapsable={false}
+        style={{flex: 1, backgroundColor: colors.background}}
+        onLayout={({nativeEvent: {layout}}) =>
+          setPageAspect(layout.height / layout.width)
+        }>
+        {isWebViewVisible ? (
+          <>
+            <WebViewComponent
+              key={activeId ?? 'none'}
+              ref={webViewRef}
+              url={uri}
+              setUrl={handleUrlChange}
+              setMediaInfos={handleMediaInfos}
+              setModalVisible={displayDlModal}
+              setCanGoBack={setCanGoBack}
+              setCanGoForward={setCanGoForward}
+              onLoadStart={handleLoadStart}
+              onLoadProgress={setProgress}
+              onLoadError={handleLoadError}
+            />
+            {loadError && <PageError {...loadError} onRetry={retry} />}
+          </>
+        ) : (
+          <Lobby redirectToWebsite={openInTab} />
+        )}
+      </View>
+      <NavigationBar
+        goBack={() => webViewRef.current?.goBack()}
+        goForward={() => webViewRef.current?.goForward()}
+        canGoBack={isWebViewVisible && canGoBack}
+        canGoForward={isWebViewVisible && canGoForward}
+        currentUrl={uri}
+        tabCount={browser.tabs.length}
+        onShowTabs={showTabs}
+      />
 
-      {!isWebViewVisible && <Lobby redirectToWebsite={redirectToWebsite} />}
+      <TabOverview
+        visible={isTabOverviewVisible}
+        tabs={browser.tabs}
+        activeId={activeId}
+        pageAspect={pageAspect}
+        onSelect={selectTab}
+        onClose={browser.closeTab}
+        onNew={newTab}
+        onDone={() => setIsTabOverviewVisible(false)}
+      />
 
       <DownloadModal
         {...{

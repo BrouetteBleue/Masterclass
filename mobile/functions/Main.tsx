@@ -1,6 +1,6 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import {openDatabaseSync} from 'expo-sqlite';
-import {THUMBNAILS, toAbsolute} from '@/functions/paths';
+import {PREVIEWS, THUMBNAILS, toAbsolute} from '@/functions/paths';
 
 export const db = openDatabaseSync('files.db');
 
@@ -38,9 +38,11 @@ export async function initStorage(): Promise<void> {
     );
   `);
 
-  const thumbnails = toAbsolute(THUMBNAILS);
-  const {exists} = await FileSystem.getInfoAsync(thumbnails);
-  if (!exists) {
-    await FileSystem.makeDirectoryAsync(thumbnails, {intermediates: true});
+  for (const directory of [THUMBNAILS, PREVIEWS]) {
+    const path = toAbsolute(directory);
+    const {exists} = await FileSystem.getInfoAsync(path);
+    if (!exists) {
+      await FileSystem.makeDirectoryAsync(path, {intermediates: true});
+    }
   }
 }

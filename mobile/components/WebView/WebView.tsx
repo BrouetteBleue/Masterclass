@@ -5,11 +5,15 @@ import {colors} from '@/theme';
 
 interface WebViewProps {
   url: string;
-  setUrl: (url: string) => void;
+  setUrl: (url: string, title: string) => void; // the page shown changed
   setMediaInfos: (mediaInfos: {url: string; title: string}) => void;
   setModalVisible: (visible: boolean) => void;
   setCanGoBack: (canGoBack: boolean) => void;
   setCanGoForward: (canGoForward: boolean) => void;
+  onLoadStart?: (url: string) => void;
+  onLoadProgress?: (progress: number) => void; // 0 to 1
+  // description e.g. net::ERR_TIMED_OUT, code: Android WebViewClient.ERROR_*
+  onLoadError?: (description: string, code: number, url: string) => void;
 }
 
 export const WebViewComponent = forwardRef<WebView<object>, WebViewProps>(
@@ -21,6 +25,9 @@ export const WebViewComponent = forwardRef<WebView<object>, WebViewProps>(
       setModalVisible,
       setCanGoBack,
       setCanGoForward,
+      onLoadStart,
+      onLoadProgress,
+      onLoadError,
     },
     ref,
   ) => {
@@ -109,7 +116,7 @@ export const WebViewComponent = forwardRef<WebView<object>, WebViewProps>(
       //   console.log("L'URL actuelle est :", url);
       //   setPrevUrl(url);
       // }
-      setUrl(navState.url);
+      setUrl(navState.url, navState.title);
       setCanGoBack(navState.canGoBack);
       setCanGoForward(navState.canGoForward);
       // // Réinjecte le JavaScript lorsque la navigation change
@@ -140,9 +147,23 @@ export const WebViewComponent = forwardRef<WebView<object>, WebViewProps>(
           //     : null
           // }
           injectedJavaScript={injectedJavaScript}
-          style={{flex: 5, backgroundColor: colors.background}}
+          // like a browser: a page without background of its own is white
+          style={{flex: 5, backgroundColor: colors.white}}
           onMessage={onMessageHandler}
           onNavigationStateChange={onNavigationStateChange}
+          onLoadStart={({nativeEvent}) => onLoadStart?.(nativeEvent.url)}
+          onLoadProgress={({nativeEvent}) =>
+            onLoadProgress?.(nativeEvent.progress)
+          }
+          onError={({nativeEvent}) =>
+            onLoadError?.(
+              nativeEvent.description,
+              nativeEvent.code,
+              nativeEvent.url,
+            )
+          }
+          // the screen shows its own error message over the page
+          renderError={() => <></>}
           originWhitelist={['*']}
           allowsInlineMediaPlayback={true}
           mediaPlaybackRequiresUserAction={false}
