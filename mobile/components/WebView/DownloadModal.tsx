@@ -1,51 +1,18 @@
 import React, {useState, useEffect} from 'react';
-import {
-  View,
-  Pressable,
-  Modal,
-  Alert,
-  ScrollView,
-  StyleSheet,
-} from 'react-native';
+import {View, Modal, Alert, ScrollView, StyleSheet} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as FileSystem from 'expo-file-system/legacy';
-import {insertFile, fetchFiles} from '@/functions/Files';
-import {getFolderInfo} from '@/functions/Folders';
+import FolderBrowser from '@/components/FolderBrowser';
 import AppText from '@/components/ui/AppText';
 import Button from '@/components/ui/Button';
 import Icon from '@/components/ui/Icon';
 import IconButton from '@/components/ui/IconButton';
 import TextField from '@/components/ui/TextField';
 import {colors, radius, shadows, spacing} from '@/theme';
-import * as Thumb from 'expo-video-thumbnails';
 import {API_URL} from '@/utils/config';
 import {downloadMedia} from '@/functions/Download';
-import {getMediaDuration} from '@/utils/utils';
-import {ROOT, THUMBNAILS, toAbsolute} from '@/functions/paths';
-
-// file name without accents nor special characters
-const toFileName = (title: string) =>
-  title
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-zA-Z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '') || 'media';
-
-// path that does not exist yet: name.ext, name(1).ext, name(2).ext...
-const getFreeName = async (
-  directory: string,
-  baseName: string,
-  extension: string,
-  attempt = 0,
-): Promise<string> => {
-  const name = attempt === 0 ? baseName : `${baseName}(${attempt})`;
-  const {exists} = await FileSystem.getInfoAsync(
-    `${directory}${name}.${extension}`,
-  );
-  return exists
-    ? getFreeName(directory, baseName, extension, attempt + 1)
-    : name;
-};
+import {ROOT} from '@/functions/paths';
+import {addToLibrary, getFreeName, toFileName} from '@/functions/Media';
 
 export const DownloadModal = ({
   modalVisible,
@@ -54,31 +21,10 @@ export const DownloadModal = ({
   setDirectoryModalVisible,
   mediaInfos,
 }: DLModal) => {
-  const [folders, setFolders] = useState<FolderType[]>([]);
   const insets = useSafeAreaInsets();
   const [currentFolder, setCurrentFolder] = useState<FolderType | null>(null);
   const [finalTitle, setFinalTitle] = useState(mediaInfos.title);
   const [isDownloading, setIsDownloading] = useState(false);
-
-  const loadFolders = async (folderId: number | null) => {
-    const fetchedFolders = await fetchFiles(folderId, 'folders');
-    setFolders(fetchedFolders);
-  };
-
-  const handleFolderClick = async (folderId: number) => {
-    setCurrentFolder(await getFolderInfo(folderId));
-  };
-
-  const handleBackClick = async () => {
-    const parentId = currentFolder?.parent_id ?? null;
-    setCurrentFolder(parentId === null ? null : await getFolderInfo(parentId));
-  };
-
-  useEffect(() => {
-    if (directoryModalVisible) {
-      loadFolders(currentFolder?.id ?? null);
-    }
-  }, [directoryModalVisible, currentFolder]);
 
   const closeWebViewTransaction = () => {
     setDirectoryModalVisible(false);
@@ -116,18 +62,6 @@ export const DownloadModal = ({
     return () => request.abort();
   }, [modalVisible, mediaInfos]);
 
-  const getThumbnail = async (fileUri: string, name: string, time: number) => {
-    try {
-      const {uri} = await Thumb.getThumbnailAsync(fileUri, {time});
-      const path = `${toAbsolute(THUMBNAILS)}${name}_${Date.now()}.jpg`;
-      await FileSystem.moveAsync({from: uri, to: path});
-      return path;
-    } catch (error) {
-      console.warn('Erreur en générant la miniature:', error);
-      return null;
-    }
-  };
-
   const handleDownload = async () => {
     const isAudio = mediaInfos.url.includes('soundcloud.com/'); // same rule as the server
     const extension = isAudio ? 'mp3' : 'mp4';
@@ -136,26 +70,7 @@ export const DownloadModal = ({
     // download the media to fileUri and add it to the library
     const saveMedia = async (fileUri: string, name: string) => {
       await downloadMedia(mediaInfos.url, fileUri);
-
-      const info = await FileSystem.getInfoAsync(fileUri);
-      const duration = await getMediaDuration(fileUri);
-      const thumbnail = isAudio
-        ? null
-        : await getThumbnail(
-            fileUri,
-            name,
-            Math.min(10000, Math.round(duration * 500)),
-          );
-
-      await insertFile({
-        name,
-        folder_id: currentFolder?.id ?? null,
-        thumbnail,
-        date: new Date().toISOString().split('T')[0],
-        duration,
-        size: info.exists ? info.size : 0,
-        extension,
-      });
+      await addToLibrary(fileUri, name, extension, currentFolder?.id ?? null);
     };
 
     setIsDownloading(true);
@@ -266,61 +181,10 @@ export const DownloadModal = ({
                 <AppText variant="overline" color="tertiary">
                   Destination
                 </AppText>
-                <View style={styles.folderList}>
-                  <View style={[styles.row, styles.separator]}>
-                    {currentFolder ? (
-                      <IconButton
-                        icon="chevronLeft"
-                        label="Dossier parent"
-                        onPress={() => handleBackClick()}
-                        style={{marginLeft: -spacing.sm}}
-                      />
-                    ) : (
-                      <Icon name="library" size={22} color={colors.accent} />
-                    )}
-                    <AppText
-                      variant="bodyStrong"
-                      numberOfLines={1}
-                      style={{flex: 1}}>
-                      {destinationName}
-                    </AppText>
-                  </View>
-                  {folders.length === 0 ? (
-                    <AppText
-                      variant="caption"
-                      color="tertiary"
-                      style={{padding: spacing.lg}}>
-                      Aucun sous-dossier
-                    </AppText>
-                  ) : (
-                    folders.map((item, index) => (
-                      <Pressable
-                        key={item.id}
-                        onPress={() => handleFolderClick(item.id)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Ouvrir le dossier ${item.name}`}
-                        style={({pressed}) => [
-                          styles.row,
-                          index < folders.length - 1 && styles.separator,
-                          pressed && {backgroundColor: colors.surfaceHighlight},
-                        ]}>
-                        <Icon
-                          name="folder"
-                          size={22}
-                          color={colors.textSecondary}
-                        />
-                        <AppText numberOfLines={1} style={{flex: 1}}>
-                          {item.name}
-                        </AppText>
-                        <Icon
-                          name="chevronRight"
-                          size={20}
-                          color={colors.textTertiary}
-                        />
-                      </Pressable>
-                    ))
-                  )}
-                </View>
+                <FolderBrowser
+                  folder={currentFolder}
+                  onChange={setCurrentFolder}
+                />
               </View>
             </ScrollView>
 
@@ -368,21 +232,5 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.sm,
-  },
-  folderList: {
-    overflow: 'hidden',
-    borderRadius: radius.lg,
-    backgroundColor: colors.surface,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    minHeight: 52,
-    paddingHorizontal: spacing.lg,
-  },
-  separator: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
   },
 });

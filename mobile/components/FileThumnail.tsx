@@ -1,4 +1,4 @@
-import {Pressable, View} from 'react-native';
+import {GestureResponderEvent, Pressable, View} from 'react-native';
 import React from 'react';
 import {isFile, getFileType, getFileUri} from '@/utils/utils';
 import {FocussedFileType} from '@/utils/constants';
@@ -12,8 +12,14 @@ import {colors, motion, radius, spacing} from '@/theme';
 interface FileThumbnailProps {
   data: FileType | FolderType;
   onSelect: (id: number, param: string) => void;
-  onLongPress: (file: FileType | FolderType, type: FocussedFileType) => void;
+  // point: where the finger is on the screen, to drag the item from there
+  onLongPress: (
+    file: FileType | FolderType,
+    type: FocussedFileType,
+    point: {x: number; y: number},
+  ) => void;
   onPressOut: () => void;
+  isDropTarget?: boolean; // a folder under a dragged item
 }
 
 export default function FileThumbnail({
@@ -21,6 +27,7 @@ export default function FileThumbnail({
   onSelect,
   onLongPress,
   onPressOut,
+  isDropTarget = false,
 }: FileThumbnailProps) {
   const itemWidth = useGridItemWidth();
 
@@ -33,12 +40,13 @@ export default function FileThumbnail({
     }
   };
 
-  const handleLongPress = () => {
+  const handleLongPress = (event: GestureResponderEvent) => {
     const fileType =
       isFile(data) && data.extension
         ? getFileType(data.extension)
         : FocussedFileType.Folder; // folder by default
-    onLongPress(data, fileType);
+    const {pageX, pageY} = event.nativeEvent;
+    onLongPress(data, fileType, {x: pageX, y: pageY});
   };
 
   if (!data.name) {
@@ -59,12 +67,24 @@ export default function FileThumbnail({
           flexDirection: 'row',
           alignItems: 'center',
           gap: spacing.md,
-          padding: spacing.md,
+          padding: spacing.md - 2, // the border takes the 2 dp left
           borderRadius: radius.md,
-          backgroundColor: pressed ? colors.surfaceHighlight : colors.surface,
-          transform: [{scale: pressed ? motion.pressedScale : 1}],
+          borderWidth: 2,
+          borderColor: isDropTarget ? colors.accent : 'transparent',
+          backgroundColor: isDropTarget
+            ? colors.accentSoft
+            : pressed
+              ? colors.surfaceHighlight
+              : colors.surface,
+          transform: [
+            {scale: isDropTarget ? 1.06 : pressed ? motion.pressedScale : 1},
+          ],
         })}>
-        <Icon name="folder" size={22} color={colors.textSecondary} />
+        <Icon
+          name="folder"
+          size={22}
+          color={isDropTarget ? colors.accent : colors.textSecondary}
+        />
         <AppText variant="label" numberOfLines={1} style={{flex: 1}}>
           {data.name}
         </AppText>

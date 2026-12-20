@@ -1,12 +1,21 @@
 import React, {useState, ComponentRef, RefObject} from 'react';
 import {BlurView} from 'expo-blur';
-import {Alert, View, Pressable, StyleSheet, useWindowDimensions} from 'react-native';
+import {
+  Alert,
+  View,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+} from 'react-native';
 import {useFocussedFile} from '@/hooks/useFocussedFile';
 import {deleteFile, updateFile} from '@/functions/Files';
 import {deleteFolder, renameFolder} from '@/functions/Folders';
+import {saveToDevice} from '@/functions/Import';
+import {moveItem} from '@/functions/Move';
+import MoveDialog from '@/components/MoveDialog';
 import {FocussedFileType, FileExplorerOptions} from '@/utils/constants';
 import {EventRegister} from 'react-native-event-listeners';
-import {isFile} from '@/utils/utils';
+import {isAudioFile, isFile} from '@/utils/utils';
 import {formatDate, formatName, formatSize} from '@/utils/format';
 import AppText from '@/components/ui/AppText';
 import Artwork, {getArtworkKind} from '@/components/ui/Artwork';
@@ -130,6 +139,31 @@ export const FocussedFile = ({file, type, blurTarget}: FocussedFileProps) => {
       'Renommage impossible',
     );
 
+  const handleMove = (targetId: number | null) =>
+    runAction(() => moveItem(file, targetId), 'Déplacement impossible');
+
+  // videos go to the gallery, sounds to the Music folder of the phone
+  const isAudio = isFile(file) && isAudioFile(file.extension);
+  const handleSaveToDevice = async () => {
+    if (!isFile(file)) {
+      return;
+    }
+    setFocussedFile(null, null);
+    try {
+      await saveToDevice(file);
+      Alert.alert(
+        isAudio ? 'Enregistré dans Musique' : 'Enregistré dans la galerie',
+        `« ${formatName(file.name)} » est maintenant sur ton téléphone.`,
+      );
+    } catch (error) {
+      console.log('Enregistrement impossible', error);
+      Alert.alert(
+        'Enregistrement impossible',
+        error instanceof Error ? error.message : undefined,
+      );
+    }
+  };
+
   const renderMenuModal = () => {
     const previewWidth = Math.min(windowWidth * 0.72, 320);
     return (
@@ -180,6 +214,17 @@ export const FocussedFile = ({file, type, blurTarget}: FocussedFileProps) => {
               icon="folderMove"
               onPress={() => setSelectedOption(FileExplorerOptions.Move)}
             />
+            {isFile(file) && (
+              <MenuItem
+                label={
+                  isAudio
+                    ? 'Enregistrer dans Musique'
+                    : 'Enregistrer dans la galerie'
+                }
+                icon="download"
+                onPress={handleSaveToDevice}
+              />
+            )}
             <MenuItem
               label="Supprimer"
               icon="delete"
@@ -208,6 +253,10 @@ export const FocussedFile = ({file, type, blurTarget}: FocussedFileProps) => {
       );
     case FileExplorerOptions.Delete:
       return renderDeleteModal();
+    case FileExplorerOptions.Move:
+      return (
+        <MoveDialog item={file} onMove={handleMove} onClose={handleCancel} />
+      );
     default:
       return renderMenuModal();
   }

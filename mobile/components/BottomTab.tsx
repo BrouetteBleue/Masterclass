@@ -1,10 +1,15 @@
-import React, {useState} from 'react';
-import {Alert, View} from 'react-native';
+import React, {ComponentRef, useCallback, useRef, useState} from 'react';
+import {ActivityIndicator, Alert, StyleSheet, View} from 'react-native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {StackActions} from '@react-navigation/native';
 import {FileExplorerStack} from '@/screens/HomeScreen';
 import WebScreen from '@/screens/WebScreen';
 import createFolder from '@/functions/Folders';
+import {
+  importFromFiles,
+  importFromGallery,
+  ImportResult,
+} from '@/functions/Import';
 import {useNavigationContext} from '@/hooks/useHeaderContext';
 import {useRefreshContext} from '@/hooks/useRefreshHomeContext';
 import ActionSheet from '@/components/ui/ActionSheet';
@@ -14,7 +19,13 @@ import EmptyState from '@/components/ui/EmptyState';
 import Icon from '@/components/ui/Icon';
 import IconButton from '@/components/ui/IconButton';
 import TextField from '@/components/ui/TextField';
-import {colors, spacing, typography} from '@/theme';
+import AppText from '@/components/ui/AppText';
+import {
+  LibraryDragProvider,
+  useBackHover,
+  useLibraryDrag,
+} from '@/components/LibraryDrag';
+import {colors, radius, spacing, typography} from '@/theme';
 import {IconName} from '@/theme/icons';
 
 type RootTabParamList = {
@@ -83,63 +94,100 @@ const CreateFolderDialog = ({onClose}: {onClose: () => void}) => {
 export const BottomTab = () => {
   const [menuVisible, setMenuVisible] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
-  const {currentTitle, canGoBack} = useNavigationContext();
+  const [isImporting, setIsImporting] = useState(false);
+  const {currentTitle, canGoBack, folderId} = useNavigationContext();
+  const {triggerRefresh} = useRefreshContext();
+
+  // open a picker, copy the chosen media into the open folder, then refresh it
+  const runImport = async (
+    pick: (folderId: number | null) => Promise<ImportResult | null>,
+  ) => {
+    setMenuVisible(false);
+    setIsImporting(true);
+    try {
+      const result = await pick(folderId);
+      if (!result) {
+        return; // picker closed
+      }
+      if (result.imported > 0) {
+        triggerRefresh();
+      }
+      if (result.failed.length > 0) {
+        Alert.alert(
+          result.failed.length === 1
+            ? 'Un fichier n’a pas pu être importé'
+            : `${result.failed.length} fichiers n’ont pas pu être importés`,
+          result.failed.join('\n'),
+        );
+      }
+    } catch (error) {
+      console.warn("Erreur lors de l'import:", error);
+      Alert.alert(
+        'Import impossible',
+        error instanceof Error ? error.message : undefined,
+      );
+    } finally {
+      setIsImporting(false);
+    }
+  };
 
   return (
     <>
-      <Tab.Navigator
-        screenOptions={{
-          headerStyle: {backgroundColor: colors.background},
-          headerShadowVisible: false,
-          headerTitleAlign: 'left',
-          headerTitleStyle: {...typography.title, color: colors.textPrimary},
-          tabBarStyle: {
-            backgroundColor: colors.surface,
-            borderTopColor: colors.border,
-          },
-          tabBarActiveTintColor: colors.accent,
-          tabBarInactiveTintColor: colors.textTertiary,
-          tabBarLabelStyle: typography.caption,
-        }}>
-        <Tab.Screen
-          name="Home"
-          options={({navigation}) => ({
-            title: currentTitle,
-            tabBarLabel: 'Bibliothèque',
-            tabBarIcon: tabIcon('library'),
-            headerLeft: () =>
-              canGoBack && <BackButton navigation={navigation} />,
-            headerRight: () => (
-              <IconButton
-                icon="add"
-                label="Ajouter"
-                variant="filled"
-                size={22}
-                onPress={() => setMenuVisible(true)}
-                style={{marginRight: spacing.lg}}
-              />
-            ),
-          })}
-          component={FileExplorerStack}
-        />
-        <Tab.Screen
-          name="Profile"
-          component={WebScreen}
-          options={{
-            headerShown: false,
-            tabBarLabel: 'Explorer',
-            tabBarIcon: tabIcon('explore'),
-          }}
-        />
-        <Tab.Screen
-          name="Settings"
-          component={SettingsScreen}
-          options={{
-            title: 'Réglages',
-            tabBarIcon: tabIcon('settings'),
-          }}
-        />
-      </Tab.Navigator>
+      <LibraryDragProvider>
+        <Tab.Navigator
+          screenOptions={{
+            headerStyle: {backgroundColor: colors.background},
+            headerShadowVisible: false,
+            headerTitleAlign: 'left',
+            headerTitleStyle: {...typography.title, color: colors.textPrimary},
+            tabBarStyle: {
+              backgroundColor: colors.surface,
+              borderTopColor: colors.border,
+            },
+            tabBarActiveTintColor: colors.accent,
+            tabBarInactiveTintColor: colors.textTertiary,
+            tabBarLabelStyle: typography.caption,
+          }}>
+          <Tab.Screen
+            name="Home"
+            options={({navigation}) => ({
+              title: currentTitle,
+              tabBarLabel: 'Bibliothèque',
+              tabBarIcon: tabIcon('library'),
+              headerLeft: () =>
+                canGoBack && <BackButton navigation={navigation} />,
+              headerRight: () => (
+                <IconButton
+                  icon="add"
+                  label="Ajouter"
+                  variant="filled"
+                  size={22}
+                  onPress={() => setMenuVisible(true)}
+                  style={{marginRight: spacing.lg}}
+                />
+              ),
+            })}
+            component={FileExplorerStack}
+          />
+          <Tab.Screen
+            name="Profile"
+            component={WebScreen}
+            options={{
+              headerShown: false,
+              tabBarLabel: 'Explorer',
+              tabBarIcon: tabIcon('explore'),
+            }}
+          />
+          <Tab.Screen
+            name="Settings"
+            component={SettingsScreen}
+            options={{
+              title: 'Réglages',
+              tabBarIcon: tabIcon('settings'),
+            }}
+          />
+        </Tab.Navigator>
+      </LibraryDragProvider>
       <ActionSheet
         visible={menuVisible}
         title="Ajouter à ce dossier"
@@ -148,12 +196,12 @@ export const BottomTab = () => {
           {
             label: 'Depuis Fichiers',
             icon: 'fileAdd',
-            onPress: () => setMenuVisible(false),
+            onPress: () => runImport(importFromFiles),
           },
           {
             label: 'Depuis la galerie',
             icon: 'photoLibrary',
-            onPress: () => setMenuVisible(false),
+            onPress: () => runImport(importFromGallery),
           },
           {
             label: 'Choisir plusieurs éléments',
@@ -172,6 +220,12 @@ export const BottomTab = () => {
       />
       {modalVisible && (
         <CreateFolderDialog onClose={() => setModalVisible(false)} />
+      )}
+      {isImporting && (
+        <View style={styles.importToast} pointerEvents="none">
+          <ActivityIndicator color={colors.accent} />
+          <AppText variant="body">Import en cours…</AppText>
+        </View>
       )}
     </>
   );
@@ -195,14 +249,38 @@ const BackButton = ({navigation}: {navigation: any}) => {
     }
   };
 
+  // a dragged item held over the arrow opens the parent folder
+  const {registerBack} = useLibraryDrag();
+  const isHovered = useBackHover();
+  // a ref callback that never changes: React calls a new one at each render,
+  // which would make the drag and drop measure the arrow again
+  const goBack = useRef(handleGoBack);
+  goBack.current = handleGoBack;
+  const setArrowView = useCallback(
+    (view: ComponentRef<typeof View> | null) =>
+      registerBack(view, () => goBack.current()),
+    [registerBack],
+  );
+
   return (
-    <IconButton
-      icon="chevronLeft"
-      label="Dossier parent"
-      size={28}
-      onPress={handleGoBack}
-      style={{marginLeft: spacing.sm}}
-    />
+    <View
+      ref={setArrowView}
+      collapsable={false}
+      style={{marginLeft: spacing.sm}}>
+      <IconButton
+        icon="chevronLeft"
+        label="Dossier parent"
+        size={28}
+        color={isHovered ? colors.accent : undefined}
+        onPress={handleGoBack}
+        style={
+          isHovered && {
+            backgroundColor: colors.accentSoft,
+            transform: [{scale: 1.15}],
+          }
+        }
+      />
+    </View>
   );
 };
 
@@ -219,3 +297,20 @@ const SettingsScreen = () => {
 };
 
 export default BottomTab;
+
+const styles = StyleSheet.create({
+  importToast: {
+    position: 'absolute',
+    alignSelf: 'center',
+    bottom: 100, // above the tab bar
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+});

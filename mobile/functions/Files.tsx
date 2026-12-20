@@ -40,14 +40,14 @@ export async function fetchFiles(
   // "IS ?" matches NULL as well as an id
   if (type !== 'files') {
     const rows = await db.getAllAsync<FolderType>(
-      'SELECT * FROM folders WHERE parent_id IS ? ORDER BY name',
+      'SELECT * FROM folders WHERE parent_id IS ? ORDER BY position, id',
       [folderId],
     );
     folders.push(...rows.map(row => ({...row, path: toAbsolute(row.path)})));
   }
   if (type !== 'folders') {
     const rows = await db.getAllAsync<FileRow>(
-      `${SELECT_FILES} WHERE files.folder_id IS ? ORDER BY files.id`,
+      `${SELECT_FILES} WHERE files.folder_id IS ? ORDER BY files.position, files.id`,
       [folderId],
     );
     files.push(...rows.map(toFile));
@@ -67,10 +67,11 @@ export async function getFile(id: number): Promise<FileType> {
   return toFile(row);
 }
 
-// insert file into database
+// insert file into database, at the end of its folder
 export async function insertFile(data: NewFile): Promise<void> {
   await db.runAsync(
-    'INSERT INTO files (name, folder_id, thumbnail, date, duration, size, extension) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    `INSERT INTO files (name, folder_id, thumbnail, date, duration, size, extension, position)
+     VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM files WHERE folder_id IS ?))`,
     [
       data.name,
       data.folder_id,
@@ -79,6 +80,7 @@ export async function insertFile(data: NewFile): Promise<void> {
       data.duration,
       data.size,
       data.extension,
+      data.folder_id,
     ],
   );
 }

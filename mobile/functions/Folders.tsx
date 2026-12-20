@@ -36,8 +36,9 @@ export default async function createFolder(
   await assertValidNewPath(name, path);
   await FileSystem.makeDirectoryAsync(toAbsolute(path), {intermediates: true});
   await db.runAsync(
-    'INSERT INTO folders (name, date, path, parent_id) VALUES (?, ?, ?, ?)',
-    [name, new Date().toISOString().split('T')[0], path, parent_id],
+    `INSERT INTO folders (name, date, path, parent_id, position)
+     VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM folders WHERE parent_id IS ?))`,
+    [name, new Date().toISOString().split('T')[0], path, parent_id, parent_id],
   );
 }
 
@@ -95,6 +96,55 @@ export async function renameFolder(
       `UPDATE folders SET path = ? || substr(path, length(?) + 1)
        WHERE substr(path, 1, length(?)) = ?`,
       [newPath, oldPath, oldPath, oldPath],
+    );
+  });
+}
+
+// move a folder and everything in it into another folder (null = root);
+// a name already taken there becomes name(1), name(2)...
+export async function moveFolder(
+  folderId: number,
+  targetId: number | null,
+): Promise<void> {
+  const folder = await getFolderRow(folderId);
+  if (folder.parent_id === targetId) {
+    return;
+  }
+
+  const targetPath =
+    targetId === null ? '' : (await getFolderRow(targetId)).path;
+  if (targetPath.startsWith(folder.path)) {
+    throw new Error('Un dossier ne peut pas aller dans lui-même');
+  }
+
+  const getFreeName = async (attempt = 0): Promise<string> => {
+    const name = attempt === 0 ? folder.name : `${folder.name}(${attempt})`;
+    const {exists} = await FileSystem.getInfoAsync(
+      toAbsolute(`${targetPath}${name}/`),
+    );
+    return exists ? getFreeName(attempt + 1) : name;
+  };
+  const name = await getFreeName();
+  const newPath = `${targetPath}${name}/`;
+
+  await FileSystem.moveAsync({
+    from: toAbsolute(folder.path).replace(/\/$/, ''),
+    to: toAbsolute(newPath).replace(/\/$/, ''),
+  });
+
+  await db.withTransactionAsync(async () => {
+    // at the end of the target folder
+    await db.runAsync(
+      `UPDATE folders SET name = ?, parent_id = ?, position = (
+         SELECT COALESCE(MAX(position), 0) + 1 FROM folders WHERE parent_id IS ?
+       ) WHERE id = ?`,
+      [name, targetId, targetId, folderId],
+    );
+    // the folder itself and all its subfolders; the files follow their folder_id
+    await db.runAsync(
+      `UPDATE folders SET path = ? || substr(path, length(?) + 1)
+       WHERE substr(path, 1, length(?)) = ?`,
+      [newPath, folder.path, folder.path, folder.path],
     );
   });
 }

@@ -4,6 +4,30 @@ import {PREVIEWS, THUMBNAILS, toAbsolute} from '@/functions/paths';
 
 export const db = openDatabaseSync('files.db');
 
+// Order chosen by the user in each folder (added after the first version):
+// the folders start sorted by name, the files by date of addition.
+async function addPositions() {
+  const columns = await db.getAllAsync<{name: string}>(
+    "SELECT name FROM pragma_table_info('files')",
+  );
+  if (columns.some(({name}) => name === 'position')) {
+    return;
+  }
+  await db.withTransactionAsync(async () => {
+    await db.execAsync(`
+      ALTER TABLE files ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE folders ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+      UPDATE files SET position = id;
+      UPDATE folders SET position = (
+        SELECT COUNT(*) FROM folders AS other
+        WHERE other.parent_id IS folders.parent_id
+          AND (other.name < folders.name
+            OR (other.name = folders.name AND other.id < folders.id))
+      );
+    `);
+  });
+}
+
 // Create the tables and the directories the app needs, safe to call at every launch
 export async function initStorage(): Promise<void> {
   await db.execAsync(`
@@ -37,6 +61,8 @@ export async function initStorage(): Promise<void> {
       date TEXT
     );
   `);
+
+  await addPositions();
 
   for (const directory of [THUMBNAILS, PREVIEWS]) {
     const path = toAbsolute(directory);
