@@ -67,9 +67,9 @@ export async function getFile(id: number): Promise<FileType> {
   return toFile(row);
 }
 
-// insert file into database, at the end of its folder
-export async function insertFile(data: NewFile): Promise<void> {
-  await db.runAsync(
+// insert file into database, at the end of its folder; returns its id
+export async function insertFile(data: NewFile): Promise<number> {
+  const {lastInsertRowId} = await db.runAsync(
     `INSERT INTO files (name, folder_id, thumbnail, date, duration, size, extension, position)
      VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM files WHERE folder_id IS ?))`,
     [
@@ -83,6 +83,7 @@ export async function insertFile(data: NewFile): Promise<void> {
       data.folder_id,
     ],
   );
+  return lastInsertRowId;
 }
 
 // update a file in the database, and rename or move it on the disk if needed

@@ -66,11 +66,14 @@ const runYtDlp = (args, url) =>
 
 // H.264 + AAC en priorité : ce sont les formats lus par tous les téléphones
 const VIDEO_FORMAT = [
-  'bestvideo[height<=720][vcodec^=avc1]+bestaudio[ext=m4a]',
-  'best[height<=720][vcodec^=avc1]',
-  'bestvideo[height<=720]+bestaudio',
+  'bestvideo[vcodec^=avc1]+bestaudio[ext=m4a]',
+  'best[vcodec^=avc1]',
+  'bestvideo+bestaudio',
   'best',
 ].join('/');
+// 720p au plus, mesuré sur le petit côté de l'image : 1280x720 pour une
+// vidéo horizontale, 720x1280 pour une verticale (Shorts, TikTok)
+const VIDEO_SORT = 'res:720';
 
 // Un téléchargement peut durer plusieurs minutes, plus longtemps qu'une requête
 // ne peut rester ouverte. Il se fait donc en trois temps :
@@ -100,7 +103,7 @@ const startDownload = async (id, url) => {
     download.filePath = await runYtDlp(
       isAudio
         ? ['-f', 'bestaudio', '--extract-audio', '--audio-format', 'mp3', ...output]
-        : ['-f', VIDEO_FORMAT, '--merge-output-format', 'mp4', ...output],
+        : ['-f', VIDEO_FORMAT, '-S', VIDEO_SORT, '--merge-output-format', 'mp4', ...output],
       url,
     );
     download.status = 'ready';

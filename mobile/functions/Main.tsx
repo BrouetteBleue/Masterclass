@@ -53,6 +53,20 @@ export async function initStorage(): Promise<void> {
       extension TEXT NOT NULL
     );
 
+    -- every download asked in the browser, kept as a history
+    CREATE TABLE IF NOT EXISTS downloads (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      url TEXT NOT NULL,
+      title TEXT NOT NULL,
+      extension TEXT NOT NULL,
+      folder_id INTEGER REFERENCES folders(id) ON DELETE SET NULL,
+      status TEXT NOT NULL,
+      server_id TEXT,
+      file_id INTEGER REFERENCES files(id) ON DELETE SET NULL,
+      error TEXT,
+      date TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS windows (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT,

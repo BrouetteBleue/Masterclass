@@ -1,0 +1,39 @@
+// Downloads run by Android in the background (WorkManager), with their
+// notification: they go on when the app is in the background or closed.
+// null where the module does not exist (iPhone, or an app not rebuilt since).
+import {NativeModule, requireOptionalNativeModule} from 'expo';
+
+export type BackgroundDownloadState =
+  | {state: 'running'} // waiting for the network, or under way
+  | {state: 'done'; uri: string} // the file, left in the cache
+  | {state: 'failed'; error: string | null; preparing: boolean}
+  | {state: 'canceled'}
+  | {state: 'unknown'}; // never started, or forgotten by Android
+
+export type BackgroundDownloadProgress = {
+  id: number;
+  stage: 'preparing' | 'downloading' | null;
+  progress: number; // 0 to 1 while downloading
+  serverId: string | null; // given once, when the server took the media
+};
+
+type Events = {
+  onProgress: (event: BackgroundDownloadProgress) => void;
+  onEnd: (event: BackgroundDownloadState & {id: number}) => void;
+};
+
+declare class BackgroundDownloadModule extends NativeModule<Events> {
+  start(
+    id: number,
+    url: string,
+    apiUrl: string,
+    title: string,
+    serverId: string | null,
+  ): Promise<void>;
+  cancel(id: number): Promise<void>;
+  getState(id: number): Promise<BackgroundDownloadState>;
+}
+
+export default requireOptionalNativeModule<BackgroundDownloadModule>(
+  'BackgroundDownload',
+);

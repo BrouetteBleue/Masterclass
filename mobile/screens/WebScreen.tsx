@@ -13,6 +13,7 @@ import PageError from '@/components/WebView/PageError';
 import TabOverview from '@/components/WebView/TabOverview';
 import {useBrowserTabs} from '@/hooks/useBrowserTabs';
 import {colors} from '@/theme';
+import {mediaKey} from '@/utils/url';
 
 export default function WebScreen() {
   const browser = useBrowserTabs();
@@ -83,7 +84,12 @@ export default function WebScreen() {
     setTimeout(() => {
       const url = detectedUrl.current;
       // the page may have changed during the delay
-      if (url === currentUrl.current && !handledUrls.current.has(url)) {
+      // the same media, even if the site has since changed the address
+      const key = mediaKey(url);
+      if (
+        key === mediaKey(currentUrl.current) &&
+        !handledUrls.current.has(key)
+      ) {
         setModalVisible(true);
       }
     }, 2000);
@@ -92,7 +98,7 @@ export default function WebScreen() {
   // closing the proposal (ignored or downloaded) settles this media
   const closeDlModal = (visible: boolean) => {
     if (!visible) {
-      handledUrls.current.add(mediaInfos.url);
+      handledUrls.current.add(mediaKey(mediaInfos.url));
     }
     setModalVisible(visible);
   };
@@ -104,7 +110,7 @@ export default function WebScreen() {
       browser.patchTab(activeId, {url, title});
     }
     // a proposal is about the media of the page it was made on
-    if (url !== detectedUrl.current) {
+    if (mediaKey(url) !== mediaKey(detectedUrl.current)) {
       setModalVisible(false);
     }
   };

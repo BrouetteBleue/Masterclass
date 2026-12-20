@@ -1,9 +1,11 @@
 import React, {ComponentRef, useCallback, useRef, useState} from 'react';
-import {ActivityIndicator, Alert, StyleSheet, View} from 'react-native';
+import {ActivityIndicator, Alert, StyleSheet, Text, View} from 'react-native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {StackActions} from '@react-navigation/native';
 import {FileExplorerStack} from '@/screens/HomeScreen';
 import WebScreen from '@/screens/WebScreen';
+import DownloadsScreen, {ClearDownloadsButton} from '@/screens/DownloadsScreen';
+import {useActiveDownloadCount} from '@/functions/DownloadQueue';
 import createFolder from '@/functions/Folders';
 import {
   importFromFiles,
@@ -31,6 +33,7 @@ import {IconName} from '@/theme/icons';
 type RootTabParamList = {
   Home: undefined;
   Profile: undefined;
+  Downloads: undefined;
   Settings: undefined;
 };
 
@@ -97,6 +100,7 @@ export const BottomTab = () => {
   const [isImporting, setIsImporting] = useState(false);
   const {currentTitle, canGoBack, folderId} = useNavigationContext();
   const {triggerRefresh} = useRefreshContext();
+  const activeDownloads = useActiveDownloadCount();
 
   // open a picker, copy the chosen media into the open folder, then refresh it
   const runImport = async (
@@ -176,6 +180,31 @@ export const BottomTab = () => {
               headerShown: false,
               tabBarLabel: 'Explorer',
               tabBarIcon: tabIcon('explore'),
+            }}
+          />
+          <Tab.Screen
+            name="Downloads"
+            component={DownloadsScreen}
+            options={{
+              title: 'Téléchargements',
+              headerRight: ClearDownloadsButton,
+              // the longest label: smaller on narrow screens rather than cut
+              tabBarLabel: ({color}) => (
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  style={[typography.caption, {color}]}>
+                  Téléchargements
+                </Text>
+              ),
+              tabBarIcon: tabIcon('download'),
+              tabBarBadge: activeDownloads || undefined,
+              tabBarBadgeStyle: {
+                backgroundColor: colors.accent,
+                color: colors.onAccent,
+                ...typography.caption,
+              },
             }}
           />
           <Tab.Screen

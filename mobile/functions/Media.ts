@@ -42,7 +42,8 @@ const makeThumbnail = async (fileUri: string, name: string, time: number) => {
   }
 };
 
-// record a file already in its folder: size, duration and thumbnail
+// record a file already in its folder: size, duration and thumbnail;
+// returns its id in the library
 export const addToLibrary = async (
   fileUri: string,
   name: string,
@@ -59,7 +60,7 @@ export const addToLibrary = async (
         Math.min(10000, Math.round(duration * 500)), // middle, 10 s at most
       );
 
-  await insertFile({
+  return insertFile({
     name,
     folder_id: folderId,
     thumbnail,

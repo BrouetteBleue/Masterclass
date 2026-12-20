@@ -1,0 +1,21 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.backgrounddownload'
+version = '1.0.0'
+
+android {
+  namespace 'expo.modules.backgrounddownload'
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // runs the downloads outside of the app, and keeps them after it closes
+  implementation 'androidx.work:work-runtime-ktx:2.10.1'
+  implementation 'androidx.core:core-ktx:1.13.1'
+}

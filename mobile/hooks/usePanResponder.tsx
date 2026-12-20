@@ -45,7 +45,6 @@ const usePlayerLayout = () => {
       screenWidth: frame.width,
       width,
       videoHeight,
-      isVideoCropped: videoHeight < naturalHeight,
       miniWidth,
       miniHeight,
       miniX: width - miniWidth - MARGIN,
@@ -55,6 +54,13 @@ const usePlayerLayout = () => {
       travel: Math.max(miniY + (miniHeight - videoHeight) / 2, 1),
     };
   }, [frame.width, width, height]);
+};
+
+// height kept at the bottom of the screens by the reduced player, tab bar
+// excluded: what floats above it (the download proposal) goes higher
+export const useMiniPlayerSpace = () => {
+  const {miniHeight} = usePlayerLayout();
+  return miniHeight + MARGIN;
 };
 
 export const usePanResponder = ({mediaControlVisible}: PanResponderProps) => {
@@ -103,8 +109,9 @@ export const usePanResponder = ({mediaControlVisible}: PanResponderProps) => {
     };
   }, [layout, progress, swipeX]);
 
-  const videoResizeMode: VideoContentFit =
-    isAtBottom || !layout.isVideoCropped ? 'cover' : 'contain';
+  // open: the whole picture, with bars for a vertical video (a Short) or on a
+  // wide screen; small: filled, cropped if needed
+  const videoResizeMode: VideoContentFit = isAtBottom ? 'cover' : 'contain';
 
   const resetAnimation = () => {
     progress.stopAnimation();
