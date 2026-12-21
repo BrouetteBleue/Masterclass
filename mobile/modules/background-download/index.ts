@@ -1,5 +1,5 @@
-// Downloads run by Android in the background (WorkManager), with their
-// notification: they go on when the app is in the background or closed.
+// Downloads and effects run by Android in the background (WorkManager), with
+// their notification: they go on when the app is in the background or closed.
 // null where the module does not exist (iPhone, or an app not rebuilt since).
 import {NativeModule, requireOptionalNativeModule} from 'expo';
 
@@ -12,8 +12,8 @@ export type BackgroundDownloadState =
 
 export type BackgroundDownloadProgress = {
   id: number;
-  stage: 'preparing' | 'downloading' | null;
-  progress: number; // 0 to 1 while downloading
+  stage: 'uploading' | 'preparing' | 'downloading' | null;
+  progress: number; // 0 to 1 while uploading or downloading
   serverId: string | null; // given once, when the server took the media
 };
 
@@ -26,6 +26,15 @@ declare class BackgroundDownloadModule extends NativeModule<Events> {
   start(
     id: number,
     url: string,
+    apiUrl: string,
+    title: string,
+    serverId: string | null,
+  ): Promise<void>;
+  // source: file:// uri of a sound or a video; settings: speed=0.85&reverb=...
+  startEffect(
+    id: number,
+    source: string,
+    settings: string,
     apiUrl: string,
     title: string,
     serverId: string | null,

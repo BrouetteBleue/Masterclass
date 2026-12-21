@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react';
 import {useEvent} from 'expo';
 import {useVideoPlayer} from 'expo-video';
+import {EventRegister} from 'react-native-event-listeners';
 import {LoopState} from '@/components/MediaPlayerControl';
 
 // Plays audio files as well as videos. The player is created for the given uri
@@ -19,6 +20,18 @@ export const useMediaPlayer = (uri: string, title: string) => {
   const {isPlaying} = useEvent(player, 'playingChange', {
     isPlaying: player.playing,
   });
+
+  // another sound starts in the app (the preview of an effect)
+  useEffect(() => {
+    const listener = EventRegister.addEventListener('pauseMedia', () =>
+      player.pause(),
+    );
+    return () => {
+      if (typeof listener === 'string') {
+        EventRegister.removeEventListener(listener);
+      }
+    };
+  }, [player]);
 
   useEffect(() => {
     player.muted = isMuted;

@@ -14,6 +14,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -27,9 +28,11 @@ internal class ServerException(val status: Int) :
   DownloadException("Le serveur a répondu $status.")
 
 // One download, the same three steps as in the app: the server prepares the
-// media, the worker asks until it is ready, then receives the file. Android
-// keeps it alive with its notification while the app is in the background or
-// closed. The file is left in the cache, where the app takes it.
+// media, the worker asks until it is ready, then receives the file. An effect
+// has the same steps, but begins by sending a sound of the library to the
+// server, which applies the effect to it. Android keeps the worker alive with
+// its notification while the app is in the background or closed. The file is
+// left in the cache, where the app takes it.
 class DownloadWorker(context: Context, params: WorkerParameters) :
   CoroutineWorker(context, params) {
 
@@ -37,11 +40,15 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
   private val url = inputData.getString(Keys.URL).orEmpty()
   private val apiUrl = inputData.getString(Keys.API_URL).orEmpty().trimEnd('/')
   private val title = inputData.getString(Keys.TITLE) ?: "Téléchargement"
+  private val isEffect = inputData.getString(Keys.KIND) == Keys.EFFECT
+  private val route = if (isEffect) "effects" else "downloads" // on the server
   private val preferences =
     context.getSharedPreferences(Keys.PREFERENCES, Context.MODE_PRIVATE)
-  private val notifications = DownloadNotifications(context)
+  private val notifications = DownloadNotifications(context, isEffect)
   // same place as the downloads made by the app itself
   private val partial = File(File(context.cacheDir, "downloads"), id.toString())
+  // sound taken out of a video, deleted once sent
+  private val extracted = File(File(context.cacheDir, "effects"), "$id.m4a")
 
   override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
     val stage = Stage()
@@ -49,16 +56,18 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
       keepAlive()
       val serverId = prepare()
       stage.preparing = false
-      report(0.0)
+      report(Keys.DOWNLOADING, 0.0)
       receive(serverId)
       preferences.edit().remove(Keys.serverIdKey(id)).apply()
       notifications.finished(id, title, null)
       Result.success(workDataOf(Keys.URI to Uri.fromFile(partial).toString()))
     } catch (error: CancellationException) {
       partial.delete() // canceled from the app
+      extracted.delete()
       throw error
     } catch (error: Exception) {
       partial.delete()
+      extracted.delete()
       // a failure on the server side will fail again with the same id
       if (stage.preparing) {
         preferences.edit().remove(Keys.serverIdKey(id)).apply()
@@ -76,7 +85,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
   // without, as long as Android lets it
   private suspend fun keepAlive() {
     try {
-      setForeground(notifications.foregroundInfo(id, title, null))
+      setForeground(notifications.foregroundInfo(id, title, Keys.PREPARING))
     } catch (error: IllegalStateException) {
       // ForegroundServiceStartNotAllowedException; a cancellation goes on
       if (error is CancellationException) {
@@ -90,6 +99,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
       ?: inputData.getString(Keys.SERVER_ID)
     if (known != null) {
       try {
+        setProgress(workDataOf(Keys.STAGE to Keys.PREPARING))
         waitUntilPrepared(known)
         return known
       } catch (error: ServerException) {
@@ -99,27 +109,80 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
         }
       }
     }
-    val path = "/downloads?url=${URLEncoder.encode(url, "UTF-8")}"
-    val serverId = requestJson(path, "POST").getString("id")
+    val serverId =
+      if (isEffect) upload()
+      else requestJson("/downloads?url=${URLEncoder.encode(url, "UTF-8")}", "POST").getString("id")
     preferences.edit().putString(Keys.serverIdKey(id), serverId).apply()
-    setProgress(workDataOf(Keys.STAGE to "preparing", Keys.SERVER_ID to serverId))
+    setProgress(workDataOf(Keys.STAGE to Keys.PREPARING, Keys.SERVER_ID to serverId))
+    notifications.update(id, title, Keys.PREPARING)
     waitUntilPrepared(serverId)
     return serverId
   }
 
   private suspend fun waitUntilPrepared(serverId: String) {
     while (true) {
-      when (requestJson("/downloads/$serverId").optString("status")) {
+      val answer = requestJson("/$route/$serverId")
+      when (answer.optString("status")) {
         "ready" -> return
-        "error" -> throw DownloadException("Le serveur n'a pas réussi à récupérer ce média.")
+        "error" -> throw DownloadException(
+          answer.optString("error").ifEmpty {
+            if (isEffect) "Le serveur n'a pas réussi à appliquer l'effet."
+            else "Le serveur n'a pas réussi à récupérer ce média."
+          }
+        )
       }
       delay(POLL_INTERVAL)
     }
   }
 
+  // send the sound to the server, returns the id it gave to the effect
+  private suspend fun upload(): String {
+    val path = Uri.parse(inputData.getString(Keys.SOURCE).orEmpty()).path
+    val source = path?.let(::File)?.takeIf { it.isFile }
+      ?: throw DownloadException("Le morceau d'origine n'existe plus.")
+    val file = AudioExtractor.extract(source, extracted) ?: source
+    val settings = inputData.getString(Keys.SETTINGS).orEmpty()
+    val connection = open("/effects?$settings", FILE_TIMEOUT)
+    try {
+      connection.requestMethod = "POST"
+      connection.doOutput = true
+      connection.setRequestProperty("Content-Type", "application/octet-stream")
+      connection.setFixedLengthStreamingMode(file.length())
+      report(Keys.UPLOADING, 0.0)
+      val sent = Progress()
+      connection.outputStream.use { output ->
+        FileInputStream(file).use { input ->
+          val buffer = ByteArray(64 * 1024)
+          while (true) {
+            currentCoroutineContext().ensureActive()
+            val read = input.read(buffer)
+            if (read < 0) {
+              break
+            }
+            output.write(buffer, 0, read)
+            sent.bytes += read
+            reportIfChanged(Keys.UPLOADING, sent, sent.bytes.toDouble() / file.length())
+          }
+        }
+      }
+      when (val status = answer(connection)) {
+        in 200..299 -> {}
+        413 -> throw DownloadException("Ce fichier est trop lourd pour le serveur.")
+        429 -> throw DownloadException("Trop d'effets demandés : réessaie dans une heure.")
+        else -> throw ServerException(status)
+      }
+      return JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).getString("id")
+    } catch (error: IOException) {
+      throw DownloadException(NO_ANSWER)
+    } finally {
+      connection.disconnect()
+      extracted.delete()
+    }
+  }
+
   private suspend fun receive(serverId: String) {
     partial.parentFile?.mkdirs()
-    val connection = open("/downloads/$serverId/file", FILE_TIMEOUT)
+    val connection = open("/$route/$serverId/file", FILE_TIMEOUT)
     try {
       val status = answer(connection)
       if (status != HttpURLConnection.HTTP_OK) {
@@ -139,7 +202,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
             output.write(buffer, 0, read)
             sent.bytes += read
             if (total > 0) {
-              reportIfChanged(sent, sent.bytes.toDouble() / total)
+              reportIfChanged(Keys.DOWNLOADING, sent, sent.bytes.toDouble() / total)
             }
           }
         }
@@ -157,18 +220,18 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
   private class Progress(var bytes: Long = 0, var value: Double = 0.0, var time: Long = 0)
 
   // at most every REPORT_INTERVAL, for one percent more
-  private suspend fun reportIfChanged(sent: Progress, value: Double) {
+  private suspend fun reportIfChanged(stage: String, sent: Progress, value: Double) {
     val now = SystemClock.elapsedRealtime()
     if (value - sent.value >= 0.01 && now - sent.time >= REPORT_INTERVAL) {
       sent.value = value
       sent.time = now
-      report(value)
+      report(stage, value)
     }
   }
 
-  private suspend fun report(progress: Double) {
-    setProgress(workDataOf(Keys.STAGE to "downloading", Keys.PROGRESS to progress))
-    notifications.update(id, title, progress)
+  private suspend fun report(stage: String, progress: Double) {
+    setProgress(workDataOf(Keys.STAGE to stage, Keys.PROGRESS to progress))
+    notifications.update(id, title, stage, progress)
   }
 
   private fun open(path: String, timeout: Int = REQUEST_TIMEOUT): HttpURLConnection {

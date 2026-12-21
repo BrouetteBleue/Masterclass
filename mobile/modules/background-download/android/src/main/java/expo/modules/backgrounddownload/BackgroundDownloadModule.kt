@@ -52,22 +52,33 @@ class BackgroundDownloadModule : Module() {
 
     // nothing happens if this download already runs
     AsyncFunction("start") { id: Int, url: String, apiUrl: String, title: String, serverId: String? ->
-      val request = OneTimeWorkRequestBuilder<DownloadWorker>()
-        .setInputData(
-          workDataOf(
-            Keys.ID to id,
-            Keys.URL to url,
-            Keys.API_URL to apiUrl,
-            Keys.TITLE to title,
-            Keys.SERVER_ID to serverId
-          )
+      enqueue(
+        id,
+        workDataOf(
+          Keys.ID to id,
+          Keys.URL to url,
+          Keys.API_URL to apiUrl,
+          Keys.TITLE to title,
+          Keys.SERVER_ID to serverId
         )
-        .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-        .addTag(Keys.TAG)
-        .addTag(Keys.idTag(id))
-        .build()
-      workManager.enqueueUniqueWork(Keys.workName(id), ExistingWorkPolicy.KEEP, request)
-      Unit
+      )
+    }
+
+    // an effect on a sound of the library; same ids, cancel and getState as
+    // the downloads
+    AsyncFunction("startEffect") { id: Int, source: String, settings: String, apiUrl: String, title: String, serverId: String? ->
+      enqueue(
+        id,
+        workDataOf(
+          Keys.ID to id,
+          Keys.KIND to Keys.EFFECT,
+          Keys.SOURCE to source,
+          Keys.SETTINGS to settings,
+          Keys.API_URL to apiUrl,
+          Keys.TITLE to title,
+          Keys.SERVER_ID to serverId
+        )
+      )
     }
 
     AsyncFunction("cancel") { id: Int ->
@@ -82,6 +93,16 @@ class BackgroundDownloadModule : Module() {
       val info = workManager.getWorkInfosForUniqueWork(Keys.workName(id)).get().lastOrNull()
       if (info == null) mapOf("state" to "unknown") else describe(info)
     }
+  }
+
+  private fun enqueue(id: Int, input: Data) {
+    val request = OneTimeWorkRequestBuilder<DownloadWorker>()
+      .setInputData(input)
+      .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+      .addTag(Keys.TAG)
+      .addTag(Keys.idTag(id))
+      .build()
+    workManager.enqueueUniqueWork(Keys.workName(id), ExistingWorkPolicy.KEEP, request)
   }
 
   private fun tell(info: WorkInfo) {

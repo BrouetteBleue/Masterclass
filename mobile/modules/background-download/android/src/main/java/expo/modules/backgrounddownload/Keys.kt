@@ -12,6 +12,16 @@ internal object Keys {
   const val TITLE = "title"
   const val SERVER_ID = "serverId"
 
+  // input of an effect: a sound of the library sent to the server
+  const val KIND = "kind"
+  const val EFFECT = "effect"
+  const val SOURCE = "source" // file:// uri of the sound or the video
+  const val SETTINGS = "settings" // query string of the effect: speed=0.85&...
+
+  // stages, in their order (PREPARING is also a key of the result)
+  const val UPLOADING = "uploading"
+  const val DOWNLOADING = "downloading"
+
   // progress and result
   const val STAGE = "stage"
   const val PROGRESS = "progress"

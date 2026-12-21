@@ -15,8 +15,12 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.ForegroundInfo
 
-// The notification of a download in progress, and the one left at its end
-internal class DownloadNotifications(private val context: Context) {
+// The notification of a download or an effect in progress, and the one left
+// at its end
+internal class DownloadNotifications(
+  private val context: Context,
+  private val isEffect: Boolean = false
+) {
   private val manager = NotificationManagerCompat.from(context)
 
   init {
@@ -31,9 +35,9 @@ internal class DownloadNotifications(private val context: Context) {
     }
   }
 
-  // progress: null while the server prepares the media, then 0 to 1
-  fun foregroundInfo(id: Int, title: String, progress: Double?): ForegroundInfo {
-    val notification = progress(title, progress)
+  // stage: Keys.UPLOADING, Keys.PREPARING or Keys.DOWNLOADING; progress: 0 to 1
+  fun foregroundInfo(id: Int, title: String, stage: String, progress: Double = 0.0): ForegroundInfo {
+    val notification = progress(title, stage, progress)
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       ForegroundInfo(progressId(id), notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
     } else {
@@ -42,9 +46,9 @@ internal class DownloadNotifications(private val context: Context) {
   }
 
   @SuppressLint("MissingPermission") // checked by canNotify
-  fun update(id: Int, title: String, progress: Double?) {
+  fun update(id: Int, title: String, stage: String, progress: Double = 0.0) {
     if (canNotify()) {
-      manager.notify(progressId(id), progress(title, progress))
+      manager.notify(progressId(id), progress(title, stage, progress))
     }
   }
 
@@ -59,7 +63,14 @@ internal class DownloadNotifications(private val context: Context) {
         if (error == null) android.R.drawable.stat_sys_download_done
         else android.R.drawable.stat_notify_error
       )
-      .setContentTitle(if (error == null) "Téléchargement terminé" else "Échec du téléchargement")
+      .setContentTitle(
+        when {
+          isEffect && error == null -> "Effet terminé"
+          isEffect -> "Échec de l'effet"
+          error == null -> "Téléchargement terminé"
+          else -> "Échec du téléchargement"
+        }
+      )
       .setContentText(if (error == null) title else "$title · $error")
       .setContentIntent(openApp())
       .setAutoCancel(true)
@@ -67,15 +78,24 @@ internal class DownloadNotifications(private val context: Context) {
     manager.notify(finishedId(id), notification)
   }
 
-  private fun progress(title: String, progress: Double?): Notification {
-    val percent = ((progress ?: 0.0) * 100).toInt()
+  private fun progress(title: String, stage: String, progress: Double): Notification {
+    val percent = (progress * 100).toInt()
+    val waiting = stage == Keys.PREPARING // the server gives no progress
     return NotificationCompat.Builder(context, CHANNEL)
-      .setSmallIcon(android.R.drawable.stat_sys_download)
+      .setSmallIcon(
+        if (stage == Keys.UPLOADING) android.R.drawable.stat_sys_upload
+        else android.R.drawable.stat_sys_download
+      )
       .setContentTitle(title)
       .setContentText(
-        if (progress == null) "Préparation sur le serveur…" else "Téléchargement · $percent %"
+        when {
+          stage == Keys.UPLOADING -> "Envoi du son · $percent %"
+          waiting && isEffect -> "Effet en cours sur le serveur…"
+          waiting -> "Préparation sur le serveur…"
+          else -> "Téléchargement · $percent %"
+        }
       )
-      .setProgress(100, percent, progress == null)
+      .setProgress(100, percent, waiting)
       .setOngoing(true)
       .setOnlyAlertOnce(true)
       .setSilent(true)

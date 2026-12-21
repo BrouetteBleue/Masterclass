@@ -69,6 +69,7 @@ export enum FileExplorerOptions {
   Share = 'Share',
   Download = 'Download',
   Move = 'Move',
+  Effects = 'Effects',
   Copy = 'Copy',
   Details = 'Details',
 }

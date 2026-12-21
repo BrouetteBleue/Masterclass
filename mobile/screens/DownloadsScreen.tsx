@@ -1,4 +1,5 @@
-// Every download asked in the browser: those in progress, then the history
+// Every download asked in the browser and every effect asked in the library:
+// those in progress, then the history
 import React, {useEffect, useRef, useState} from 'react';
 import {
   Alert,
@@ -36,8 +37,12 @@ import {getFileUri, isAudioFile} from '@/utils/utils';
 const describe = (download: Download) => {
   const destination = `« ${download.folder_name ?? 'Bibliothèque'} »`;
   switch (download.status) {
+    case 'uploading':
+      return `Envoi du son · ${Math.round(download.progress * 100)} %`;
     case 'preparing':
-      return 'Préparation sur le serveur…';
+      return download.kind === 'effect'
+        ? 'Effet en cours sur le serveur…'
+        : 'Préparation sur le serveur…';
     case 'downloading':
       return `Téléchargement · ${Math.round(download.progress * 100)} %`;
     case 'done':
@@ -47,7 +52,12 @@ const describe = (download: Download) => {
     case 'canceled':
       return 'Annulé';
     case 'error':
-      return download.error ?? 'Échec du téléchargement';
+      return (
+        download.error ??
+        (download.kind === 'effect'
+          ? "Échec de l'effet"
+          : 'Échec du téléchargement')
+      );
   }
 };
 
@@ -127,14 +137,14 @@ const DownloadRow = ({download, onOpen}: RowProps) => {
           {describe(download)}
         </AppText>
         {status === 'preparing' && <WaitingBar />}
-        {status === 'downloading' && (
+        {(status === 'uploading' || status === 'downloading') && (
           <ProgressBar progress={download.progress} />
         )}
       </View>
       {isActive(download) ? (
         <IconButton
           icon="close"
-          label="Annuler le téléchargement"
+          label="Annuler"
           size={22}
           onPress={() =>
             showError(cancelDownload(download.id), 'Annulation impossible')
@@ -257,7 +267,7 @@ export default function DownloadsScreen() {
           <EmptyState
             icon="download"
             title="Aucun téléchargement"
-            message="Les médias que tu télécharges depuis l'Explorer apparaîtront ici."
+            message="Les médias que tu télécharges depuis l'Explorer, et les effets que tu appliques à tes morceaux, apparaîtront ici."
           />
         }
       />

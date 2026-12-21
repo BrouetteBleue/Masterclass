@@ -6,6 +6,7 @@ const { randomUUID } = require('crypto');
 const http = require('http');
 const cors = require('cors');
 const path = require('path');
+const { createEffects } = require('./effects');
 const app = express();
 
 app.use(cors());
@@ -158,6 +159,9 @@ app.get('/downloads/:id/file', (req, res) => {
   });
 });
 
+// effets audio sur un son envoyé par l'app (voir effects.js)
+createEffects({ directory: downloadDirectory }).register(app);
+
 app.get('/getMediaInfo', async (req, res) => {
   const url = parseMediaUrl(req.query.url);
   if (!url) {
@@ -181,6 +185,7 @@ app.get('/', (req, res) => {
 //     console.log('Serveur HTTPS en écoute sur le port 3000');
 // });
 
-httpServer.listen(3000, () => {
-  console.log('Serveur HTTP en écoute sur le port 3000');
+const PORT = Number(process.env.PORT) || 3000;
+httpServer.listen(PORT, () => {
+  console.log(`Serveur HTTP en écoute sur le port ${PORT}`);
 });

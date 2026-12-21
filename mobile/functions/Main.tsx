@@ -28,6 +28,25 @@ async function addPositions() {
   });
 }
 
+// Effects (slowed + reverb...) go through the downloads list: what was made
+// (a download or an effect), the sound it was made from and its settings
+async function addEffectColumns() {
+  const columns = await db.getAllAsync<{name: string}>(
+    "SELECT name FROM pragma_table_info('downloads')",
+  );
+  if (columns.some(({name}) => name === 'kind')) {
+    return;
+  }
+  await db.withTransactionAsync(async () => {
+    await db.execAsync(`
+      ALTER TABLE downloads ADD COLUMN kind TEXT NOT NULL DEFAULT 'download';
+      ALTER TABLE downloads ADD COLUMN source_id INTEGER
+        REFERENCES files(id) ON DELETE SET NULL;
+      ALTER TABLE downloads ADD COLUMN settings TEXT;
+    `);
+  });
+}
+
 // Create the tables and the directories the app needs, safe to call at every launch
 export async function initStorage(): Promise<void> {
   await db.execAsync(`
@@ -77,6 +96,7 @@ export async function initStorage(): Promise<void> {
   `);
 
   await addPositions();
+  await addEffectColumns();
 
   for (const directory of [THUMBNAILS, PREVIEWS]) {
     const path = toAbsolute(directory);

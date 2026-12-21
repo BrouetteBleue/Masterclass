@@ -13,6 +13,9 @@ import {deleteFolder, renameFolder} from '@/functions/Folders';
 import {saveToDevice} from '@/functions/Import';
 import {moveItem} from '@/functions/Move';
 import MoveDialog from '@/components/MoveDialog';
+import EffectsDialog from '@/components/EffectsDialog';
+import {startEffect} from '@/functions/DownloadQueue';
+import {EffectSettings} from '@/functions/Effects';
 import {FocussedFileType, FileExplorerOptions} from '@/utils/constants';
 import {EventRegister} from 'react-native-event-listeners';
 import {isAudioFile, isFile} from '@/utils/utils';
@@ -142,6 +145,20 @@ export const FocussedFile = ({file, type, blurTarget}: FocussedFileProps) => {
   const handleMove = (targetId: number | null) =>
     runAction(() => moveItem(file, targetId), 'Déplacement impossible');
 
+  // the effect runs in the downloads list; the result arrives next to the file
+  const handleEffect = (settings: EffectSettings) => {
+    if (!isFile(file)) {
+      return;
+    }
+    setFocussedFile(null, null);
+    startEffect(file, settings).catch(error =>
+      Alert.alert(
+        'Effet impossible',
+        error instanceof Error ? error.message : undefined,
+      ),
+    );
+  };
+
   // videos go to the gallery, sounds to the Music folder of the phone
   const isAudio = isFile(file) && isAudioFile(file.extension);
   const handleSaveToDevice = async () => {
@@ -216,6 +233,13 @@ export const FocussedFile = ({file, type, blurTarget}: FocussedFileProps) => {
             />
             {isFile(file) && (
               <MenuItem
+                label="Effets"
+                icon="equalizer"
+                onPress={() => setSelectedOption(FileExplorerOptions.Effects)}
+              />
+            )}
+            {isFile(file) && (
+              <MenuItem
                 label={
                   isAudio
                     ? 'Enregistrer dans Musique'
@@ -257,6 +281,14 @@ export const FocussedFile = ({file, type, blurTarget}: FocussedFileProps) => {
       return (
         <MoveDialog item={file} onMove={handleMove} onClose={handleCancel} />
       );
+    case FileExplorerOptions.Effects:
+      return isFile(file) ? (
+        <EffectsDialog
+          file={file}
+          onStart={handleEffect}
+          onClose={handleCancel}
+        />
+      ) : null;
     default:
       return renderMenuModal();
   }

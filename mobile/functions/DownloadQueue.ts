@@ -1,7 +1,7 @@
-// Downloads asked in the browser. They run here and not in a screen, so
-// leaving the browser or changing tab does not stop them. Each download is a
-// row of the database, kept as a history; screens follow the list with
-// useDownloads().
+// Downloads asked in the browser, and effects (slowed + reverb...) asked on a
+// sound of the library. They run here and not in a screen, so leaving the
+// browser or changing tab does not stop them. Each one is a row of the
+// database, kept as a history; screens follow the list with useDownloads().
 import * as FileSystem from 'expo-file-system/legacy';
 import {SQLiteBindValue} from 'expo-sqlite';
 import {useSyncExternalStore} from 'react';
@@ -10,21 +10,33 @@ import {EventRegister} from 'react-native-event-listeners';
 import {db} from '@/functions/Main';
 import {
   preparedFileUrl,
+  requestEffect,
   requestPreparation,
   ServerError,
+  ServerRoute,
   waitUntilPrepared,
   fetchMediaTitle,
 } from '@/functions/Download';
+import {
+  describeEffect,
+  EffectSettings,
+  parseSettings,
+  toQuery,
+} from '@/functions/Effects';
+import {getFile} from '@/functions/Files';
 import {getFolderInfo} from '@/functions/Folders';
 import {addToLibrary, getFreeName, toFileName} from '@/functions/Media';
 import {ROOT, toAbsolute} from '@/functions/paths';
 import {API_URL} from '@/utils/config';
+import {formatName} from '@/utils/format';
+import {getFileUri} from '@/utils/utils';
 import BackgroundDownload, {
   BackgroundDownloadState,
 } from '@/modules/background-download';
 
 export type DownloadStatus =
-  | 'preparing' // the server fetches the media
+  | 'uploading' // an effect: the app sends the sound
+  | 'preparing' // the server fetches the media, or applies the effect
   | 'downloading' // the app receives the file
   | 'done'
   | 'error'
@@ -32,7 +44,10 @@ export type DownloadStatus =
 
 type DownloadRow = {
   id: number;
-  url: string;
+  kind: 'download' | 'effect';
+  url: string; // empty for an effect
+  source_id: number | null; // an effect: the sound it is made from
+  settings: string | null; // an effect: its settings, in JSON
   title: string;
   extension: string;
   folder_id: number | null; // null: root of the library
@@ -59,7 +74,9 @@ export type NewDownload = {
 };
 
 export const isActive = ({status}: Pick<Download, 'status'>) =>
-  status === 'preparing' || status === 'downloading';
+  status === 'uploading' || status === 'preparing' || status === 'downloading';
+
+const ACTIVE_STATUSES = "('uploading', 'preparing', 'downloading')";
 
 // --- the list, newest first, and who follows it
 
@@ -126,7 +143,8 @@ export async function refreshDownloads(): Promise<void> {
 
 type Job = {
   canceled: boolean;
-  task: FileSystem.DownloadResumable | null; // download made by the app
+  // upload or download made by the app
+  task: {cancelAsync: () => Promise<unknown>} | null;
   stop: (() => void) | null; // download made by Android
 };
 const jobs = new Map<number, Job>();
@@ -147,11 +165,50 @@ const drawProgress = (id: number, progress: number) => {
 const PARTIAL_DIRECTORY = `${FileSystem.cacheDirectory}downloads/`;
 const partialUri = (id: number) => `${PARTIAL_DIRECTORY}${id}`;
 
+const routeOf = (download: Download): ServerRoute =>
+  download.kind === 'effect' ? 'effects' : 'downloads';
+
+// the sound an effect is made from, where it is now
+const sourceUri = async (download: Download) => {
+  const file =
+    download.source_id === null
+      ? null
+      : await getFile(download.source_id).catch(() => null);
+  if (!file) {
+    throw new Error("Le morceau d'origine n'existe plus.");
+  }
+  return getFileUri(file);
+};
+
+// send the sound of an effect; null if canceled meanwhile
+const upload = async (download: Download, job: Job) => {
+  const {id} = download;
+  const settings = parseSettings(download.settings);
+  if (!settings) {
+    throw new Error('Réglages de l’effet illisibles.');
+  }
+  const uri = await sourceUri(download);
+  patch(id, {progress: 0});
+  await save(id, {status: 'uploading'});
+  return requestEffect(
+    uri,
+    toQuery(settings),
+    progress => drawProgress(id, progress),
+    task => {
+      job.task = task;
+    },
+  );
+};
+
 // id of the media on the server, once it is prepared
-const prepare = async (download: Download, job: Job): Promise<string> => {
+const prepare = async (
+  download: Download,
+  job: Job,
+): Promise<string | null> => {
+  const route = routeOf(download);
   if (download.server_id) {
     try {
-      await waitUntilPrepared(download.server_id, () => job.canceled);
+      await waitUntilPrepared(download.server_id, () => job.canceled, route);
       return download.server_id;
     } catch (error) {
       // 404: the server forgot this media (restarted or expired), ask again
@@ -160,9 +217,15 @@ const prepare = async (download: Download, job: Job): Promise<string> => {
       }
     }
   }
-  const serverId = await requestPreparation(download.url);
-  await save(download.id, {server_id: serverId});
-  await waitUntilPrepared(serverId, () => job.canceled);
+  const serverId =
+    download.kind === 'effect'
+      ? await upload(download, job)
+      : await requestPreparation(download.url);
+  if (serverId === null || job.canceled) {
+    return null;
+  }
+  await save(download.id, {server_id: serverId, status: 'preparing'});
+  await waitUntilPrepared(serverId, () => job.canceled, route);
   return serverId;
 };
 
@@ -197,7 +260,7 @@ const runInApp = async (download: Download, job: Job): Promise<Outcome> => {
   const stage = {preparing: true};
   try {
     const serverId = await prepare(download, job);
-    if (job.canceled) {
+    if (job.canceled || serverId === null) {
       return {canceled: true};
     }
     stage.preparing = false;
@@ -206,8 +269,8 @@ const runInApp = async (download: Download, job: Job): Promise<Outcome> => {
     await FileSystem.makeDirectoryAsync(PARTIAL_DIRECTORY, {
       intermediates: true,
     });
-    job.task = FileSystem.createDownloadResumable(
-      preparedFileUrl(serverId),
+    const task = FileSystem.createDownloadResumable(
+      preparedFileUrl(serverId, routeOf(download)),
       partialUri(id),
       {},
       ({totalBytesWritten, totalBytesExpectedToWrite}) => {
@@ -217,7 +280,8 @@ const runInApp = async (download: Download, job: Job): Promise<Outcome> => {
         drawProgress(id, totalBytesWritten / totalBytesExpectedToWrite);
       },
     );
-    const result = await job.task.downloadAsync();
+    job.task = task;
+    const result = await task.downloadAsync();
     if (job.canceled || !result) {
       return {canceled: true};
     }
@@ -251,11 +315,11 @@ BackgroundDownload?.addListener(
     if (serverId && serverId !== download.server_id) {
       save(id, {server_id: serverId}).catch(() => {});
     }
-    if (stage === 'downloading') {
-      if (download.status !== 'downloading') {
-        patch(id, {progress: 0});
-        save(id, {status: 'downloading'}).catch(() => {});
-      }
+    if (stage && stage !== download.status) {
+      patch(id, {progress: 0});
+      save(id, {status: stage}).catch(() => {});
+    }
+    if (stage === 'uploading' || stage === 'downloading') {
       drawProgress(id, progress);
     }
   },
@@ -264,6 +328,32 @@ BackgroundDownload?.addListener(
 BackgroundDownload?.addListener('onEnd', ({id, ...state}) =>
   backgroundEnds.get(id)?.(state as BackgroundDownloadState),
 );
+
+const startInBackground = async (
+  module: NonNullable<typeof BackgroundDownload>,
+  download: Download,
+) => {
+  const {id, title, server_id: serverId} = download;
+  if (download.kind === 'download') {
+    return module.start(id, download.url, API_URL, title, serverId);
+  }
+  const settings = parseSettings(download.settings);
+  if (!settings) {
+    throw new Error('Réglages de l’effet illisibles.');
+  }
+  // with a server id, the sound is sent again only if the server forgot it
+  const source = serverId
+    ? await sourceUri(download).catch(() => '')
+    : await sourceUri(download);
+  return module.startEffect(
+    id,
+    source,
+    toQuery(settings),
+    API_URL,
+    title,
+    serverId,
+  );
+};
 
 const runInBackground = async (
   module: NonNullable<typeof BackgroundDownload>,
@@ -286,13 +376,7 @@ const runInBackground = async (
         ? before
         : await (async () => {
             if (before.state !== 'running') {
-              await module.start(
-                id,
-                download.url,
-                API_URL,
-                download.title,
-                download.server_id,
-              );
+              await startInBackground(module, download);
             }
             return end;
           })();
@@ -323,7 +407,13 @@ const run = async (id: number, isResuming = false) => {
   jobs.set(id, job);
 
   try {
-    await save(id, {status: 'preparing', error: null});
+    await save(id, {
+      status:
+        download.kind === 'effect' && !download.server_id
+          ? 'uploading'
+          : 'preparing',
+      error: null,
+    });
     const outcome = BackgroundDownload
       ? await runInBackground(BackgroundDownload, download, job, isResuming)
       : await runInApp(download, job);
@@ -405,7 +495,10 @@ export async function startDownload({
   setList([
     {
       id,
+      kind: 'download',
       url,
+      source_id: null,
+      settings: null,
       title,
       extension,
       folder_id: folderId,
@@ -431,6 +524,49 @@ export async function startDownload({
       }
     });
   }
+}
+
+// apply an effect to a sound or a video of the library: the result, an mp3,
+// arrives next to it
+export async function startEffect(
+  file: FileType,
+  settings: EffectSettings,
+): Promise<void> {
+  const title = `${formatName(file.name)} (${describeEffect(settings)})`;
+  const date = new Date().toISOString();
+  const {lastInsertRowId: id} = await db.runAsync(
+    `INSERT INTO downloads
+       (kind, url, source_id, settings, title, extension, folder_id, status, date)
+     VALUES ('effect', '', ?, ?, ?, 'mp3', ?, 'uploading', ?)`,
+    [file.id, JSON.stringify(settings), title, file.folder_id, date],
+  );
+  const folder =
+    file.folder_id === null
+      ? null
+      : await getFolderInfo(file.folder_id).catch(() => null);
+  setList([
+    {
+      id,
+      kind: 'effect',
+      url: '',
+      source_id: file.id,
+      settings: JSON.stringify(settings),
+      title,
+      extension: 'mp3',
+      folder_id: file.folder_id,
+      status: 'uploading',
+      server_id: null,
+      file_id: null,
+      error: null,
+      date,
+      folder_name: folder?.name ?? null,
+      thumbnail: null,
+      progress: 0,
+    },
+    ...store.list,
+  ]);
+  run(id);
+  askForNotifications();
 }
 
 export async function cancelDownload(id: number): Promise<void> {
@@ -459,7 +595,7 @@ export async function removeDownload(id: number): Promise<void> {
 // forget every finished download, keep those in progress
 export async function clearFinishedDownloads(): Promise<void> {
   await db.runAsync(
-    "DELETE FROM downloads WHERE status NOT IN ('preparing', 'downloading')",
+    `DELETE FROM downloads WHERE status NOT IN ${ACTIVE_STATUSES}`,
   );
   setList(store.list.filter(isActive));
 }
@@ -467,7 +603,7 @@ export async function clearFinishedDownloads(): Promise<void> {
 // folder of the last download, offered for the next one (null: root)
 export async function getLastDestination(): Promise<number | null> {
   const row = await db.getFirstAsync<{folder_id: number | null}>(
-    'SELECT folder_id FROM downloads ORDER BY id DESC LIMIT 1',
+    "SELECT folder_id FROM downloads WHERE kind = 'download' ORDER BY id DESC LIMIT 1",
   );
   return row?.folder_id ?? null;
 }

@@ -1,7 +1,12 @@
 // Requests to the download server. A media is fetched in three steps: the
 // server prepares it (several minutes for a long video), the app asks until
-// it is ready, then downloads the file.
+// it is ready, then downloads the file. An effect goes the same way, once the
+// app has sent the sound.
+import * as FileSystem from 'expo-file-system/legacy';
 import {API_URL} from '@/utils/config';
+
+// where the server keeps them
+export type ServerRoute = 'downloads' | 'effects';
 
 const REQUEST_TIMEOUT = 15000;
 const POLL_INTERVAL = 2000;
@@ -44,6 +49,47 @@ export async function requestPreparation(url: string): Promise<string> {
 
 type PreparationStatus = 'pending' | 'ready' | 'error';
 
+// send a sound or a video to the server, which applies the effect to it;
+// returns the id the server gave to the effect
+export async function requestEffect(
+  fileUri: string,
+  query: string,
+  onProgress: (progress: number) => void,
+  onTask: (task: FileSystem.UploadTask) => void,
+): Promise<string | null> {
+  const task = FileSystem.createUploadTask(
+    `${API_URL}/effects?${query}`,
+    fileUri,
+    {
+      httpMethod: 'POST',
+      uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+      headers: {'Content-Type': 'application/octet-stream'},
+    },
+    ({totalBytesSent, totalBytesExpectedToSend}) => {
+      if (totalBytesExpectedToSend > 0) {
+        onProgress(totalBytesSent / totalBytesExpectedToSend);
+      }
+    },
+  );
+  onTask(task);
+  const result = await task.uploadAsync().catch(() => {
+    throw new Error('Le serveur ne répond pas.');
+  });
+  if (!result) {
+    return null; // canceled
+  }
+  if (result.status === 413) {
+    throw new Error('Ce fichier est trop lourd pour le serveur.');
+  }
+  if (result.status === 429) {
+    throw new Error("Trop d'effets demandés : réessaie dans une heure.");
+  }
+  if (result.status < 200 || result.status > 299) {
+    throw new ServerError(result.status);
+  }
+  return JSON.parse(result.body).id;
+}
+
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 // ask the server every POLL_INTERVAL until the media is ready; a 404 means
@@ -51,23 +97,32 @@ const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 export async function waitUntilPrepared(
   serverId: string,
   isCanceled: () => boolean,
+  route: ServerRoute = 'downloads',
 ): Promise<void> {
-  const {status} = await requestJson<{status: PreparationStatus}>(
-    `/downloads/${serverId}`,
-  );
+  const {status, error} = await requestJson<{
+    status: PreparationStatus;
+    error?: string;
+  }>(`/${route}/${serverId}`);
   if (status === 'error') {
-    throw new Error("Le serveur n'a pas réussi à récupérer ce média.");
+    throw new Error(
+      error ??
+        (route === 'effects'
+          ? "Le serveur n'a pas réussi à appliquer l'effet."
+          : "Le serveur n'a pas réussi à récupérer ce média."),
+    );
   }
   if (status === 'ready' || isCanceled()) {
     return;
   }
   await wait(POLL_INTERVAL);
-  return waitUntilPrepared(serverId, isCanceled);
+  return waitUntilPrepared(serverId, isCanceled, route);
 }
 
 // where the prepared file can be downloaded
-export const preparedFileUrl = (serverId: string) =>
-  `${API_URL}/downloads/${serverId}/file`;
+export const preparedFileUrl = (
+  serverId: string,
+  route: ServerRoute = 'downloads',
+) => `${API_URL}/${route}/${serverId}/file`;
 
 const TITLE_TIMEOUT = 60000; // the server asks YouTube: often 5 to 15 s
 
