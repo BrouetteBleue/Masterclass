@@ -1,6 +1,7 @@
 package expo.modules.backgrounddownload
 
 import android.content.Context
+import android.net.Uri
 import androidx.work.Constraints
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
@@ -14,6 +15,7 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.UUID
 
 // What the app sees of the downloads run by WorkManager: it starts and cancels
@@ -79,6 +81,24 @@ class BackgroundDownloadModule : Module() {
           Keys.SERVER_ID to serverId
         )
       )
+    }
+
+    // a few seconds of a sound or a video, cut without re-encoding, for the
+    // preview of an effect: decoding the whole file would take too much memory.
+    // The app deletes the excerpt once read; the ones left behind (app closed
+    // meanwhile) are deleted later: not at once, another listening may be
+    // reading its own. null when the sound is neither AAC nor MP3.
+    AsyncFunction("makeExcerpt") { source: String, startFraction: Double, length: Double ->
+      val path = Uri.parse(source).path ?: return@AsyncFunction null
+      val directory = File(context.cacheDir, "previews")
+      val old = System.currentTimeMillis() - 10 * 60 * 1000
+      directory.listFiles()?.filter { it.lastModified() < old }?.forEach { it.delete() }
+      AudioExtractor.excerpt(
+        File(path),
+        directory,
+        startFraction,
+        (length * 1_000_000).toLong()
+      )?.let { Uri.fromFile(it).toString() }
     }
 
     AsyncFunction("cancel") { id: Int ->

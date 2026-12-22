@@ -32,7 +32,8 @@ export const getMediaDuration = (uri: string): Promise<number> =>
       clearTimeout(timeout);
       subscription.remove();
       player.release();
-      resolve(Number.isFinite(duration) ? duration : 0);
+      // a player that does not know the duration yet gives a huge negative one
+      resolve(Number.isFinite(duration) && duration > 0 ? duration : 0);
     };
 
     const timeout = setTimeout(() => finish(0), 10000);

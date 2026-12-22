@@ -3,6 +3,8 @@
 //   POST /effects?speed=&reverb=&size=&bass=   corps : le fichier ; renvoie son id
 //   GET  /effects/:id                          état : pending, ready ou error
 //   GET  /effects/:id/file                     envoie le mp3, puis le supprime
+//   GET  /effects/impulse?size=                la réverb utilisée (wav), pour
+//                                              que l'aperçu de l'app sonne pareil
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
@@ -265,6 +267,23 @@ const createEffects = ({ directory }) => {
         start(id, source, settings);
         res.status(202).json({ id });
       });
+    });
+
+    // avant /effects/:id, qui la prendrait sinon pour un id
+    app.get('/effects/impulse', async (req, res) => {
+      const value = Number(req.query.size);
+      if (req.query.size === undefined || !Number.isFinite(value)) {
+        return res.status(400).send('Invalid size');
+      }
+      const { min, max, step } = SETTINGS.size;
+      const size = Math.round(Math.min(max, Math.max(min, value)) / step) * step;
+      try {
+        res.set('Cache-Control', 'public, max-age=86400');
+        res.sendFile(await getImpulse(size));
+      } catch (error) {
+        console.error(`Impulse ${size} : ${error.message}`);
+        res.status(500).send('Server Error');
+      }
     });
 
     app.get('/effects/:id', (req, res) => {

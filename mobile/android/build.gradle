@@ -23,3 +23,19 @@ allprojects {
 
 apply plugin: "expo-root-project"
 apply plugin: "com.facebook.react.rootproject"
+
+// react-native-audio-api compiles C++ files from outside its android folder:
+// CMake then repeats their whole path inside the build folder, past the
+// Windows limit (260 characters). Its build folder is moved to a shorter
+// path, and CMake shortens the object names that are still too long.
+subprojects { subproject ->
+  if (subproject.name == 'react-native-audio-api') {
+    subproject.plugins.withId('com.android.library') {
+      subproject.android.externalNativeBuild.cmake.buildStagingDirectory =
+        new File(rootDir, '.cxx/audio')
+      subproject.android.defaultConfig.externalNativeBuild.cmake.arguments(
+        '-DCMAKE_OBJECT_PATH_MAX=200'
+      )
+    }
+  }
+}

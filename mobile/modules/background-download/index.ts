@@ -39,6 +39,14 @@ declare class BackgroundDownloadModule extends NativeModule<Events> {
     title: string,
     serverId: string | null,
   ): Promise<void>;
+  // `length` seconds of a sound or a video from `startFraction` of it (0.33:
+  // a third in), without re-encoding (file:// uri), for the preview of an
+  // effect; null if the sound is neither AAC nor MP3
+  makeExcerpt(
+    source: string,
+    startFraction: number,
+    length: number,
+  ): Promise<string | null>;
   cancel(id: number): Promise<void>;
   getState(id: number): Promise<BackgroundDownloadState>;
 }

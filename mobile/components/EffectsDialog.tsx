@@ -1,10 +1,9 @@
 // "Effets" in the long-press menu of a sound or a video: a preset fills the
-// sliders, which can then be tuned. The speed can be heard before sending;
-// the reverb and the bass are made by the server and heard in the result.
-import React, {useEffect, useState} from 'react';
+// sliders, which can then be tuned while listening to an excerpt with the
+// effect, live. The server then applies it to the whole sound.
+import React, {useState} from 'react';
 import {Modal, Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import Slider from '@react-native-community/slider';
-import {useVideoPlayer} from 'expo-video';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {EventRegister} from 'react-native-event-listeners';
 import AppText from '@/components/ui/AppText';
@@ -17,9 +16,9 @@ import {
   findPreset,
   roundSetting,
 } from '@/functions/Effects';
+import {useEffectPreview} from '@/hooks/useEffectPreview';
 import {colors, radius, spacing} from '@/theme';
 import {formatName} from '@/utils/format';
-import {getFileUri} from '@/utils/utils';
 
 type SliderRowProps = {
   label: string;
@@ -64,30 +63,6 @@ const SliderRow = ({
   );
 };
 
-// the sound at the chosen speed, lower when slower like a record; from a
-// third of the track, where the music usually is
-const SpeedPreview = ({
-  uri,
-  speed,
-  start,
-}: {
-  uri: string;
-  speed: number;
-  start: number;
-}) => {
-  const player = useVideoPlayer(uri, preview => {
-    preview.preservesPitch = false;
-    preview.playbackRate = speed;
-    preview.loop = true;
-    preview.currentTime = start;
-    preview.play();
-  });
-  useEffect(() => {
-    player.playbackRate = speed;
-  }, [player, speed]);
-  return null;
-};
-
 type EffectsDialogProps = {
   file: FileType;
   onStart: (settings: EffectSettings) => void;
@@ -104,6 +79,7 @@ export default function EffectsDialog({
     EFFECT_PRESETS[0].settings,
   );
   const [isListening, setIsListening] = useState(false);
+  const preview = useEffectPreview(file, settings, isListening);
   const preset = findPreset(settings);
 
   const change = (setting: EffectSetting, value: number) =>
@@ -112,7 +88,13 @@ export default function EffectsDialog({
       [setting]: roundSetting(setting, value),
     }));
 
+  // after an error, the button tries again
   const listen = () => {
+    if (isListening && preview.state === 'error') {
+      setIsListening(false);
+      setTimeout(() => setIsListening(true), 0);
+      return;
+    }
     if (!isListening) {
       EventRegister.emit('pauseMedia'); // the player of the app, if it plays
     }
@@ -196,7 +178,9 @@ export default function EffectsDialog({
                 setting="bass"
                 settings={settings}
                 format={value =>
-                  value === 0 ? 'Normales' : `+${String(value).replace('.', ',')} dB`
+                  value === 0
+                    ? 'Normales'
+                    : `+${String(value).replace('.', ',')} dB`
                 }
                 onChange={change}
               />
@@ -204,15 +188,29 @@ export default function EffectsDialog({
 
             <View style={{gap: spacing.sm}}>
               <Button
-                title={isListening ? 'Arrêter l’écoute' : 'Écouter la vitesse'}
-                icon={isListening ? 'pause' : 'play'}
+                title={
+                  preview.state === 'loading'
+                    ? 'Préparation de l’écoute…'
+                    : isListening && preview.state !== 'error'
+                      ? 'Arrêter l’écoute'
+                      : 'Écouter l’effet'
+                }
+                icon={
+                  isListening && preview.state !== 'error' ? 'pause' : 'play'
+                }
+                loading={preview.state === 'loading'}
                 variant="secondary"
                 onPress={listen}
               />
+              {preview.state === 'error' && (
+                <AppText variant="caption" color="danger">
+                  {preview.message}
+                </AppText>
+              )}
               <AppText variant="caption" color="tertiary">
-                La réverb et les basses s’entendront dans le résultat. Il
-                arrivera en mp3 à côté de l’original : suis l’avancement dans
-                l’onglet Téléchargements.
+                L’écoute joue un extrait avec tes réglages, en direct. Le
+                résultat arrivera en mp3 à côté de l’original : suis
+                l’avancement dans l’onglet Téléchargements.
               </AppText>
             </View>
 
@@ -227,13 +225,6 @@ export default function EffectsDialog({
           </ScrollView>
         </Pressable>
       </Pressable>
-      {isListening && (
-        <SpeedPreview
-          uri={getFileUri(file)}
-          speed={settings.speed}
-          start={Math.max(0, (file.duration || 0) / 3)}
-        />
-      )}
     </Modal>
   );
 }
