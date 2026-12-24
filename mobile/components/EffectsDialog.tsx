@@ -1,22 +1,36 @@
 // "Effets" in the long-press menu of a sound or a video: a preset fills the
 // sliders, which can then be tuned while listening to an excerpt with the
-// effect, live. The server then applies it to the whole sound.
+// effect, live, and the sound cut on its waveform. The finest settings wait
+// behind "Réglages avancés". The server then applies it all to the sound.
 import React, {useState} from 'react';
-import {Modal, Pressable, ScrollView, StyleSheet, View} from 'react-native';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  View,
+} from 'react-native';
 import Slider from '@react-native-community/slider';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {EventRegister} from 'react-native-event-listeners';
 import AppText from '@/components/ui/AppText';
 import Button from '@/components/ui/Button';
+import Icon from '@/components/ui/Icon';
+import CutWaveform from '@/components/CutWaveform';
 import {
+  applyPreset,
+  DEFAULT_SETTINGS,
   EFFECT_LIMITS,
   EFFECT_PRESETS,
   EffectSetting,
   EffectSettings,
   findPreset,
+  MAX_EFFECT_DURATION,
   roundSetting,
 } from '@/functions/Effects';
 import {useEffectPreview} from '@/hooks/useEffectPreview';
+import {useWaveform} from '@/hooks/useWaveform';
 import {colors, radius, spacing} from '@/theme';
 import {formatName} from '@/utils/format';
 
@@ -63,6 +77,26 @@ const SliderRow = ({
   );
 };
 
+const decimal = (value: number) => String(value).replace('.', ',');
+const percent = (value: number) => `${Math.round(value * 100)} %`;
+const seconds = (value: number) =>
+  value === 0 ? 'Aucun' : `${decimal(value)} s`;
+
+// the advanced settings that change something: shown on the button while
+// they are hidden
+const isAdvancedChanged = (settings: EffectSettings) =>
+  (
+    [
+      'keepPitch',
+      'pitch',
+      'tone',
+      'muffle',
+      'rotation',
+      'fadeIn',
+      'fadeOut',
+    ] as const
+  ).some(setting => settings[setting] !== 0);
+
 type EffectsDialogProps = {
   file: FileType;
   onStart: (settings: EffectSettings) => void;
@@ -75,12 +109,19 @@ export default function EffectsDialog({
   onClose,
 }: EffectsDialogProps) {
   const insets = useSafeAreaInsets();
-  const [settings, setSettings] = useState<EffectSettings>(
-    EFFECT_PRESETS[0].settings,
-  );
+  const [settings, setSettings] = useState<EffectSettings>(DEFAULT_SETTINGS);
   const [isListening, setIsListening] = useState(false);
-  const preview = useEffectPreview(file, settings, isListening);
+  const [showsAdvanced, setShowsAdvanced] = useState(false);
+  const {waveform, isLoading} = useWaveform(file);
+  const duration = waveform?.duration ?? 0;
+  const preview = useEffectPreview(file, settings, isListening, duration);
   const preset = findPreset(settings);
+  const cutLength =
+    duration > 0
+      ? (settings.end > settings.start ? settings.end : duration) -
+        settings.start
+      : 0;
+  const isTooLong = cutLength > MAX_EFFECT_DURATION;
 
   const change = (setting: EffectSetting, value: number) =>
     setSettings(current => ({
@@ -130,7 +171,9 @@ export default function EffectsDialog({
                 return (
                   <Pressable
                     key={item.id}
-                    onPress={() => setSettings(item.settings)}
+                    onPress={() =>
+                      setSettings(current => applyPreset(current, item))
+                    }
                     accessibilityRole="button"
                     accessibilityState={{selected: isSelected}}
                     style={({pressed}) => [
@@ -153,24 +196,14 @@ export default function EffectsDialog({
                 label="Vitesse"
                 setting="speed"
                 settings={settings}
-                format={value => `${Math.round(value * 100)} %`}
+                format={percent}
                 onChange={change}
               />
               <SliderRow
                 label="Réverb"
                 setting="reverb"
                 settings={settings}
-                format={value =>
-                  value === 0 ? 'Aucune' : `${Math.round(value * 100)} %`
-                }
-                onChange={change}
-              />
-              <SliderRow
-                label="Longueur de la réverb"
-                setting="size"
-                settings={settings}
-                format={value => `${value.toFixed(1).replace('.', ',')} s`}
-                disabled={settings.reverb === 0}
+                format={value => (value === 0 ? 'Aucune' : percent(value))}
                 onChange={change}
               />
               <SliderRow
@@ -178,12 +211,132 @@ export default function EffectsDialog({
                 setting="bass"
                 settings={settings}
                 format={value =>
-                  value === 0
-                    ? 'Normales'
-                    : `+${String(value).replace('.', ',')} dB`
+                  value === 0 ? 'Normales' : `+${decimal(value)} dB`
                 }
                 onChange={change}
               />
+            </View>
+
+            <View style={{gap: spacing.sm}}>
+              <AppText variant="bodyStrong">Passage</AppText>
+              <CutWaveform
+                waveform={waveform}
+                isLoading={isLoading}
+                start={settings.start}
+                end={settings.end}
+                onChange={(start, end) =>
+                  setSettings(current => ({...current, start, end}))
+                }
+              />
+              {isTooLong && (
+                <AppText variant="caption" color="danger">
+                  Le passage dépasse 20 minutes : raccourcis-le pour créer
+                  l’effet.
+                </AppText>
+              )}
+            </View>
+
+            <View style={{gap: spacing.md}}>
+              <Pressable
+                onPress={() => setShowsAdvanced(!showsAdvanced)}
+                accessibilityRole="button"
+                accessibilityState={{expanded: showsAdvanced}}
+                style={({pressed}) => [
+                  styles.advanced,
+                  pressed && {opacity: 0.7},
+                ]}>
+                <AppText variant="bodyStrong">
+                  Réglages avancés
+                  {!showsAdvanced && isAdvancedChanged(settings) && (
+                    <AppText variant="body" color="accent">
+                      {' · modifiés'}
+                    </AppText>
+                  )}
+                </AppText>
+                <Icon
+                  name={showsAdvanced ? 'expandLess' : 'expandMore'}
+                  color={colors.textSecondary}
+                />
+              </Pressable>
+
+              {showsAdvanced && (
+                <View style={{gap: spacing.md}}>
+                  <View style={styles.switchRow}>
+                    <View style={{flex: 1, gap: spacing.xxs}}>
+                      <AppText variant="bodyStrong">Garder la tonalité</AppText>
+                      <AppText variant="caption" color="tertiary">
+                        La vitesse change le tempo, pas la hauteur de la voix.
+                      </AppText>
+                    </View>
+                    <Switch
+                      value={settings.keepPitch === 1}
+                      onValueChange={value =>
+                        change('keepPitch', value ? 1 : 0)
+                      }
+                      trackColor={{false: colors.border, true: colors.accent}}
+                      thumbColor={colors.textPrimary}
+                      accessibilityLabel="Garder la tonalité"
+                    />
+                  </View>
+                  <SliderRow
+                    label="Tonalité"
+                    setting="pitch"
+                    settings={settings}
+                    format={value =>
+                      value === 0
+                        ? 'Normale'
+                        : `${value > 0 ? '+' : '−'}${decimal(Math.abs(value))} demi-ton${Math.abs(value) >= 2 ? 's' : ''}`
+                    }
+                    onChange={change}
+                  />
+                  <SliderRow
+                    label="Longueur de la réverb"
+                    setting="size"
+                    settings={settings}
+                    format={value => `${value.toFixed(1).replace('.', ',')} s`}
+                    disabled={settings.reverb === 0}
+                    onChange={change}
+                  />
+                  <SliderRow
+                    label="Brillance de la réverb"
+                    setting="tone"
+                    settings={settings}
+                    format={value => (value === 0 ? 'Sombre' : percent(value))}
+                    disabled={settings.reverb === 0}
+                    onChange={change}
+                  />
+                  <SliderRow
+                    label="Étouffé"
+                    setting="muffle"
+                    settings={settings}
+                    format={value => (value === 0 ? 'Non' : percent(value))}
+                    onChange={change}
+                  />
+                  <SliderRow
+                    label="Rotation 8D"
+                    setting="rotation"
+                    settings={settings}
+                    format={value =>
+                      value === 0 ? 'Aucune' : `${value} tours/min`
+                    }
+                    onChange={change}
+                  />
+                  <SliderRow
+                    label="Fondu au début"
+                    setting="fadeIn"
+                    settings={settings}
+                    format={seconds}
+                    onChange={change}
+                  />
+                  <SliderRow
+                    label="Fondu à la fin"
+                    setting="fadeOut"
+                    settings={settings}
+                    format={seconds}
+                    onChange={change}
+                  />
+                </View>
+              )}
             </View>
 
             <View style={{gap: spacing.sm}}>
@@ -208,9 +361,10 @@ export default function EffectsDialog({
                 </AppText>
               )}
               <AppText variant="caption" color="tertiary">
-                L’écoute joue un extrait avec tes réglages, en direct. Le
-                résultat arrivera en mp3 à côté de l’original : suis
-                l’avancement dans l’onglet Téléchargements.
+                L’écoute joue un extrait avec tes réglages, en direct : à partir
+                du début du passage s’il est découpé. Le résultat arrivera en
+                mp3 à côté de l’original : suis l’avancement dans l’onglet
+                Téléchargements.
               </AppText>
             </View>
 
@@ -219,6 +373,7 @@ export default function EffectsDialog({
               <Button
                 title="Créer"
                 icon="equalizer"
+                disabled={isTooLong}
                 onPress={() => onStart(settings)}
               />
             </View>
@@ -265,4 +420,13 @@ const styles = StyleSheet.create({
   sliderLabels: {flexDirection: 'row', justifyContent: 'space-between'},
   slider: {marginHorizontal: -spacing.sm, height: 36},
   actions: {flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm},
+  advanced: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: spacing.sm,
+    borderTopWidth: 1,
+    borderColor: colors.border,
+  },
+  switchRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
 });

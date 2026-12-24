@@ -88,7 +88,7 @@ class BackgroundDownloadModule : Module() {
     // The app deletes the excerpt once read; the ones left behind (app closed
     // meanwhile) are deleted later: not at once, another listening may be
     // reading its own. null when the sound is neither AAC nor MP3.
-    AsyncFunction("makeExcerpt") { source: String, startFraction: Double, length: Double ->
+    AsyncFunction("makeExcerpt") { source: String, start: Double, length: Double ->
       val path = Uri.parse(source).path ?: return@AsyncFunction null
       val directory = File(context.cacheDir, "previews")
       val old = System.currentTimeMillis() - 10 * 60 * 1000
@@ -96,9 +96,18 @@ class BackgroundDownloadModule : Module() {
       AudioExtractor.excerpt(
         File(path),
         directory,
-        startFraction,
+        (start * 1_000_000).toLong(),
         (length * 1_000_000).toLong()
       )?.let { Uri.fromFile(it).toString() }
+    }
+
+    // the duration of a sound or a video, and its loudness along it, for the
+    // waveform of the cut; null without a sound Android can decode
+    AsyncFunction("readWaveform") { source: String, points: Int ->
+      val path = Uri.parse(source).path ?: return@AsyncFunction null
+      Waveform.read(File(path), points.coerceIn(10, 2000))?.let {
+        mapOf("duration" to it.durationUs / 1_000_000.0, "levels" to it.levels.toList())
+      }
     }
 
     AsyncFunction("cancel") { id: Int ->

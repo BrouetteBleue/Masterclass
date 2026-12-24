@@ -32,14 +32,16 @@ internal object AudioExtractor {
     }
   }
 
-  // `lengthUs` of sound from `startFraction` of the file (less at its end,
-  // the whole file when shorter), into `directory`; null when the sound is
-  // neither AAC nor MP3
-  fun excerpt(source: File, directory: File, startFraction: Double, lengthUs: Long): File? {
+  // `lengthUs` of sound from `startUs` (less at the end of the file), into
+  // `directory`; with a negative `startUs`, from a third into the file, where
+  // the music usually is (the whole file when shorter). null when the sound
+  // is neither AAC nor MP3.
+  fun excerpt(source: File, directory: File, startUs: Long, lengthUs: Long): File? {
     directory.mkdirs()
     val m4a = File(directory, "excerpt-${System.nanoTime()}.m4a")
     val start = { durationUs: Long ->
-      minOf((durationUs * startFraction).toLong(), durationUs - lengthUs).coerceAtLeast(0)
+      if (startUs >= 0) minOf(startUs, durationUs)
+      else minOf(durationUs / 3, durationUs - lengthUs).coerceAtLeast(0)
     }
     return copy(source, m4a, onlyFromVideo = false, start = start, lengthUs = lengthUs) {}
   }
@@ -92,11 +94,12 @@ internal object AudioExtractor {
     }
   }
 
-  // a fragmented MP4 (as some sites give) does not say its duration: the time
-  // of its last sample then
   private const val SEEK_TOLERANCE_US = 500_000L
 
-    private fun durationOf(extractor: MediaExtractor, track: Int): Long {
+  // a fragmented MP4 (as some sites give) does not say its duration: the time
+  // of its last sample then. The extractor is left at the start, no track
+  // selected.
+  fun durationOf(extractor: MediaExtractor, track: Int): Long {
     val format = extractor.getTrackFormat(track)
     if (format.containsKey(MediaFormat.KEY_DURATION) && format.getLong(MediaFormat.KEY_DURATION) > 0) {
       return format.getLong(MediaFormat.KEY_DURATION)

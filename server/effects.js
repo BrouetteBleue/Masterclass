@@ -1,6 +1,8 @@
 // Effets audio (slowed + reverb, speed up…) appliqués par ffmpeg à un son
 // envoyé par l'app. Même déroulé que les téléchargements :
 //   POST /effects?speed=&reverb=&size=&bass=   corps : le fichier ; renvoie son id
+//        (&keepPitch=&pitch=&tone=&muffle=&rotation=&start=&end=&fadeIn=&fadeOut=
+//        en plus, facultatifs : voir SETTINGS)
 //   GET  /effects/:id                          état : pending, ready ou error
 //   GET  /effects/:id/file                     envoie le mp3, puis le supprime
 //   GET  /effects/impulse?size=                la réverb utilisée (wav), pour
@@ -11,7 +13,8 @@ const { execFile } = require('child_process');
 const { randomUUID } = require('crypto');
 
 const MAX_UPLOAD = 150 * 1024 * 1024; // une vidéo entière quand l'app ne peut pas extraire le son
-const MAX_DURATION = 20 * 60; // secondes
+const MAX_DURATION = 20 * 60; // secondes, du passage traité
+const MAX_SOURCE = 3 * 60 * 60; // secondes, du fichier envoyé
 const MAX_RUNNING = 2; // traitements ffmpeg en même temps, les suivants attendent
 const FFMPEG_TIMEOUT = 5 * 60 * 1000;
 const LIFETIME = 60 * 60 * 1000; // 1 h pour venir chercher le résultat
@@ -20,23 +23,38 @@ const RATE_LIMIT = 30; // envois par adresse IP et par heure
 const OUTPUT_RATE = 44100;
 
 // Réglages acceptés, toujours des nombres ramenés dans ces bornes : rien de ce
-// que l'app envoie n'arrive tel quel dans la commande ffmpeg
+// que l'app envoie n'arrive tel quel dans la commande ffmpeg. Ceux qui ont une
+// valeur par défaut sont facultatifs (et ne changent alors rien au son).
 const SETTINGS = {
   speed: { min: 0.5, max: 1.5, step: 0.01 }, // 0.85 : 85 % de la vitesse, et plus grave
   reverb: { min: 0, max: 1, step: 0.01 }, // part de la réverb dans le mélange
   size: { min: 1, max: 6, step: 0.1 }, // longueur de la réverb, en secondes
   bass: { min: 0, max: 10, step: 0.5 }, // basses renforcées, en dB
+  keepPitch: { min: 0, max: 1, step: 1, default: 0 }, // 1 : la vitesse change le tempo, pas la hauteur
+  pitch: { min: -6, max: 6, step: 0.5, default: 0 }, // demi-tons, en plus de la vitesse
+  tone: { min: 0, max: 1, step: 0.1, default: 0 }, // brillance de la réverb, d'abord sombre
+  muffle: { min: 0, max: 1, step: 0.01, default: 0 }, // étouffé : une autre pièce, puis sous l'eau
+  rotation: { min: 0, max: 30, step: 1, default: 0 }, // 8D : tours par minute autour de la tête
+  start: { min: 0, max: MAX_SOURCE, step: 0.1, default: 0 }, // découpe, en secondes de l'original
+  end: { min: 0, max: MAX_SOURCE, step: 0.1, default: 0 }, // 0 : jusqu'à la fin
+  fadeIn: { min: 0, max: 10, step: 0.5, default: 0 }, // fondus, en secondes de l'original
+  fadeOut: { min: 0, max: 10, step: 0.5, default: 0 },
 };
 
 // erreur dont le message peut être montré tel quel dans l'app
 class UserError extends Error {}
 
-// null si un réglage manque ou n'est pas un nombre
+// null si un réglage obligatoire manque, ou si un réglage n'est pas un nombre
 const parseSettings = (query) => {
   const settings = {};
-  for (const [name, { min, max, step }] of Object.entries(SETTINGS)) {
+  for (const [name, { min, max, step, default: fallback }] of Object.entries(SETTINGS)) {
+    const isMissing = query[name] === undefined || query[name] === '';
+    if (isMissing && fallback !== undefined) {
+      settings[name] = fallback;
+      continue;
+    }
     const value = Number(query[name]);
-    if (query[name] === undefined || query[name] === '' || !Number.isFinite(value)) {
+    if (isMissing || !Number.isFinite(value)) {
       return null;
     }
     const clamped = Math.min(max, Math.max(min, value));
@@ -74,6 +92,76 @@ const clampMeasures = (measured) =>
       return [name, Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : min];
     }),
   );
+
+// brillance de la réverb : un plateau sur ses aigus, jusqu'à +TONE_GAIN (la
+// réverb est sombre par nature : couper ses aigus ne changeait presque rien)
+const TONE_FREQUENCY = 1000; // Hz
+const TONE_GAIN = 12; // dB
+const MUFFLE_LOWEST = 300; // Hz, l'étouffé au maximum
+const ROTATION_DEPTH = 0.8; // 8D : jusqu'où le son va de chaque côté (1 : une oreille muette)
+const ROTATION_GAIN = '-3dB'; // le 8D additionne les deux côtés quand le son passe d'un côté
+
+// la brillance, sur la réverb seule (pente 1 : le filtre de l'aperçu dans l'app)
+const toneStep = (tone) =>
+  tone > 0 ? `,highshelf=f=${TONE_FREQUENCY}:g=${(tone * TONE_GAIN).toFixed(1)}:t=s:w=1` : '';
+
+// le passage choisi : { start, end } en secondes de l'original
+const cutSteps = ({ start, end, duration }) =>
+  start > 0 || end < duration ? [`atrim=start=${start}:end=${end}`, 'asetpts=PTS-STARTPTS'] : [];
+
+// fondus au début et à la fin du passage, au plus la moitié chacun
+const fadeSteps = ({ fadeIn, fadeOut }, { start, end }) => {
+  const half = (end - start) / 2;
+  const fadeInLength = Math.min(fadeIn, half);
+  const fadeOutLength = Math.min(fadeOut, half);
+  return [
+    ...(fadeInLength > 0 ? [`afade=t=in:st=0:d=${fadeInLength}`] : []),
+    ...(fadeOutLength > 0 ? [`afade=t=out:st=${(end - start - fadeOutLength).toFixed(3)}:d=${fadeOutLength}`] : []),
+  ];
+};
+
+// atempo, entre 0,5 et 2 par filtre
+const tempoSteps = (factor) => {
+  if (Math.abs(factor - 1) < 0.0005) {
+    return [];
+  }
+  if (factor < 0.5) {
+    return ['atempo=0.5', ...tempoSteps(factor / 0.5)];
+  }
+  if (factor > 2) {
+    return ['atempo=2', ...tempoSteps(factor / 2)];
+  }
+  return [`atempo=${factor.toFixed(4)}`];
+};
+
+// Vitesse et hauteur. Par défaut comme un disque ralenti : les deux ensemble,
+// sans autre traitement. Sinon la hauteur se règle en changeant la fréquence,
+// et atempo ramène le tempo voulu.
+const speedSteps = ({ speed, keepPitch, pitch }, sampleRate) => {
+  const ratio = (keepPitch ? 1 : speed) * 2 ** (pitch / 12);
+  return [
+    ...(Math.abs(ratio - 1) < 0.0005 ? [] : [`asetrate=${Math.round(sampleRate * ratio)}`]),
+    `aresample=${OUTPUT_RATE}`,
+    ...tempoSteps(speed / ratio),
+  ];
+};
+
+// Après le réglage du volume : l'étouffé et le 8D, qui ne sont pas compensés
+// (un son étouffé vient de plus loin). Le 8D est le panoramique de l'aperçu
+// (StereoPanner du Web Audio), qui oscille d'un côté à l'autre.
+const afterSteps = ({ muffle, rotation }) => {
+  const steps = [];
+  if (muffle > 0) {
+    steps.push(`lowpass=f=${Math.round(20000 * (MUFFLE_LOWEST / 20000) ** muffle)}`);
+  }
+  if (rotation > 0) {
+    const pan = `${ROTATION_DEPTH}*sin(2*PI*${(rotation / 60).toFixed(4)}*t)`;
+    const left = `if(lte(${pan},0),val(0)+val(1)*cos((${pan}+1)*PI/2),val(0)*cos(${pan}*PI/2))`;
+    const right = `if(lte(${pan},0),val(1)*sin((${pan}+1)*PI/2),val(1)+val(0)*sin(${pan}*PI/2))`;
+    steps.push('aformat=channel_layouts=stereo', `aeval='${left}|${right}':c=same`, `volume=${ROTATION_GAIN}`);
+  }
+  return steps;
+};
 
 const createEffects = ({ directory }) => {
   const jobs = new Map();
@@ -137,20 +225,22 @@ const createEffects = ({ directory }) => {
   // pour garder de la marge (la réverb sur un morceau déjà fort dépasse sinon
   // 0 LUFS) ; le volume final est réglé ensuite sur celui de l'original.
   const HEADROOM = 'volume=-30dB';
-  const buildFilter = (settings, sampleRate) => {
-    const { speed, reverb, bass } = settings;
+  const buildFilter = (settings, sampleRate, cut) => {
+    const { reverb, bass, tone } = settings;
     const base = [
-      `[0:a:0]asetrate=${Math.round(sampleRate * speed)}`,
-      `aresample=${OUTPUT_RATE}`,
+      ...cutSteps(cut),
+      ...fadeSteps(settings, cut),
+      ...speedSteps(settings, sampleRate),
       ...(bass > 0 ? [`bass=g=${bass}`] : []),
     ].join(',');
     if (reverb === 0) {
       return `${base},${HEADROOM}[fx]`;
     }
+    const color = toneStep(tone);
     return [
       `${base}[s]`,
       '[s]asplit[dry][wet]',
-      '[wet][1:a]afir=dry=10:wet=10[room]',
+      `[wet][1:a]afir=dry=10:wet=10${color}[room]`,
       `[dry][room]amix=inputs=2:weights='1 ${reverb}':normalize=0,${HEADROOM}[fx]`,
     ].join(';');
   };
@@ -166,19 +256,31 @@ const createEffects = ({ directory }) => {
     if (!sampleRate) {
       throw new UserError('Ce fichier ne contient pas de son.');
     }
-    if (duration > MAX_DURATION) {
-      throw new UserError('Ce morceau dépasse 20 minutes.');
+    if (!(duration > 0)) {
+      throw new UserError('La durée de ce fichier est illisible.');
+    }
+    // le passage choisi, dans le morceau
+    const end = settings.end > settings.start ? Math.min(settings.end, duration) : duration;
+    const cut = { start: settings.start, end, duration };
+    if (end - settings.start < 1) {
+      throw new UserError('Le passage choisi est trop court.');
+    }
+    if (end - settings.start > MAX_DURATION) {
+      throw new UserError(duration > MAX_DURATION && settings.start === 0 && settings.end === 0
+        ? 'Ce morceau dépasse 20 minutes : choisis un passage.'
+        : 'Le passage choisi dépasse 20 minutes.');
     }
 
     const inputs = ['-i', source];
     if (settings.reverb > 0) {
       inputs.push('-i', await getImpulse(settings.size));
     }
-    const filter = buildFilter(settings, sampleRate);
+    const filter = buildFilter(settings, sampleRate, cut);
+    const after = afterSteps(settings).map((step) => `${step},`).join('');
 
     // même volume perçu que l'original : on mesure l'original, puis le résultat
     const original = readLoudnorm(
-      (await run('ffmpeg', ['-i', source, '-map', '0:a:0', '-af', 'loudnorm=print_format=json', '-f', 'null', '-'])).stderr,
+      (await run('ffmpeg', ['-i', source, '-map', '0:a:0', '-af', [...cutSteps(cut), 'loudnorm=print_format=json'].join(','), '-f', 'null', '-'])).stderr,
     );
     const target = Math.min(-8, Math.max(-18, Number(original.input_i) || -14));
     const measured = clampMeasures(readLoudnorm(
@@ -190,7 +292,7 @@ const createEffects = ({ directory }) => {
     const output = path.join(directory, `${id}.mp3`);
     await run('ffmpeg', [
       '-y', ...inputs,
-      '-filter_complex', `${filter};[fx]volume=${gain}dB,alimiter=limit=0.891:level=0,aresample=${OUTPUT_RATE}[out]`,
+      '-filter_complex', `${filter};[fx]volume=${gain}dB,${after}alimiter=limit=0.891:level=0,aresample=${OUTPUT_RATE}[out]`,
       '-map', '[out]', '-map_metadata', '-1', '-c:a', 'libmp3lame', '-b:a', '192k', output,
     ]);
     return output;
