@@ -3,7 +3,7 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import {clearVideoCacheAsync} from 'expo-video';
 import {db} from '@/functions/Main';
-import {API_URL} from '@/utils/config';
+import {getApiUrl} from '@/utils/config';
 
 export type StorageInfo = {
   files: number;
@@ -69,7 +69,9 @@ export async function isServerReachable(): Promise<boolean> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
   try {
-    const response = await fetch(`${API_URL}/`, {signal: controller.signal});
+    const response = await fetch(`${getApiUrl()}/`, {
+      signal: controller.signal,
+    });
     return response.ok;
   } catch {
     return false;

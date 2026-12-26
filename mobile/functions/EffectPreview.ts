@@ -12,7 +12,7 @@ import {
 } from 'react-native-audio-api';
 import {EffectSettings, hasCut} from '@/functions/Effects';
 import BackgroundDownload from '@/modules/background-download';
-import {API_URL} from '@/utils/config';
+import {getApiUrl} from '@/utils/config';
 import {getFileUri} from '@/utils/utils';
 
 export const PREVIEW_SAMPLE_RATE = 44100; // the rate of the server's impulses
@@ -167,7 +167,7 @@ export async function loadImpulse(
   size: number,
 ): Promise<Impulse> {
   const decoded = await context.decodeAudioData(
-    `${API_URL}/effects/impulse?size=${size}`,
+    `${getApiUrl()}/effects/impulse?size=${size}`,
   );
   const channels = Array.from(
     {length: decoded.numberOfChannels},

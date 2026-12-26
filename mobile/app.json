@@ -6,13 +6,26 @@
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0D0E12",
     "ios": {
-      "bundleIdentifier": "com.awesomeproject"
+      "bundleIdentifier": "com.awesomeproject",
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        },
+        "NSLocalNetworkUsageDescription": "L’app se connecte au serveur de téléchargement sur ton réseau local."
+      }
     },
     "android": {
       "package": "com.awesomeproject"
     },
     "plugins": [
       "expo-sqlite",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "L’app enregistre tes vidéos dans ta galerie quand tu le demandes.",
+          "savePhotosPermission": "L’app enregistre tes vidéos dans ta galerie quand tu le demandes."
+        }
+      ],
       [
         "expo-image-picker",
         {

@@ -3,7 +3,7 @@
 // it is ready, then downloads the file. An effect goes the same way, once the
 // app has sent the sound.
 import * as FileSystem from 'expo-file-system/legacy';
-import {API_URL} from '@/utils/config';
+import {getApiUrl} from '@/utils/config';
 
 // where the server keeps them
 export type ServerRoute = 'downloads' | 'effects';
@@ -23,7 +23,7 @@ async function requestJson<T>(path: string, method = 'GET'): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
 
-  const response = await fetch(`${API_URL}${path}`, {
+  const response = await fetch(`${getApiUrl()}${path}`, {
     method,
     signal: controller.signal,
   })
@@ -58,7 +58,7 @@ export async function requestEffect(
   onTask: (task: FileSystem.UploadTask) => void,
 ): Promise<string | null> {
   const task = FileSystem.createUploadTask(
-    `${API_URL}/effects?${query}`,
+    `${getApiUrl()}/effects?${query}`,
     fileUri,
     {
       httpMethod: 'POST',
@@ -122,7 +122,7 @@ export async function waitUntilPrepared(
 export const preparedFileUrl = (
   serverId: string,
   route: ServerRoute = 'downloads',
-) => `${API_URL}/${route}/${serverId}/file`;
+) => `${getApiUrl()}/${route}/${serverId}/file`;
 
 const TITLE_TIMEOUT = 60000; // the server asks YouTube: often 5 to 15 s
 
@@ -137,7 +137,7 @@ export async function fetchMediaTitle(
   signal?.addEventListener('abort', abort);
   try {
     const response = await fetch(
-      `${API_URL}/getMediaInfo?url=${encodeURIComponent(url)}`,
+      `${getApiUrl()}/getMediaInfo?url=${encodeURIComponent(url)}`,
       {signal: controller.signal},
     );
     if (!response.ok) {

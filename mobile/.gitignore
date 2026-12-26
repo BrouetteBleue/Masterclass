@@ -69,3 +69,5 @@ yarn-error.log
 .expo
 dist/
 web-build/
+# iOS : généré à la compilation (expo prebuild), voir .github/workflows/ios-ipa.yml
+/ios/

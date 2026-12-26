@@ -1,0 +1,83 @@
+# Builds an unsigned .ipa of the mobile app on a macOS runner, to install on
+# an iPhone with iloader (which signs it with your Apple ID).
+# GitHub > Actions > "iOS : .ipa pour iloader" > Run workflow, then download
+# the "Masterclass-ipa" artifact at the bottom of the run's page.
+name: 'iOS : .ipa pour iloader'
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: 'Adresse du serveur par défaut (modifiable ensuite dans Réglages), ex. http://192.168.1.34:3000'
+        required: false
+        default: ''
+  push:
+    branches: [main]
+    paths: ['.github/workflows/ios-ipa.yml']
+
+concurrency:
+  group: ios-ipa
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Dépendances
+        run: |
+          npm ci
+          xcodebuild -version
+
+      - name: Projet iOS (expo prebuild)
+        run: npx expo prebuild --platform ios --clean
+
+      - name: Compilation (Release, sans signature)
+        run: |
+          cd ios
+          workspace=$(ls -d *.xcworkspace | head -1)
+          scheme="${workspace%.xcworkspace}"
+          xcodebuild \
+            -workspace "$workspace" \
+            -scheme "$scheme" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build > build.log 2>&1 \
+            || { grep -n "error:" build.log | head -50; tail -n 80 build.log; exit 1; }
+          tail -n 5 build.log
+
+      - name: Paquet .ipa
+        run: |
+          app=$(ls -d ios/build/Build/Products/Release-iphoneos/*.app | head -1)
+          mkdir -p dist/Payload
+          cp -R "$app" dist/Payload/
+          cd dist && zip -qry Masterclass.ipa Payload
+          ls -lh Masterclass.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Masterclass-ipa
+          path: mobile/dist/Masterclass.ipa
+          retention-days: 14

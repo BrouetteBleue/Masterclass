@@ -27,7 +27,7 @@ import {getFile} from '@/functions/Files';
 import {getFolderInfo} from '@/functions/Folders';
 import {addToLibrary, getFreeName, toFileName} from '@/functions/Media';
 import {ROOT, toAbsolute} from '@/functions/paths';
-import {API_URL} from '@/utils/config';
+import {getApiUrl} from '@/utils/config';
 import {formatName} from '@/utils/format';
 import {getFileUri} from '@/utils/utils';
 import BackgroundDownload, {
@@ -335,7 +335,7 @@ const startInBackground = async (
 ) => {
   const {id, title, server_id: serverId} = download;
   if (download.kind === 'download') {
-    return module.start(id, download.url, API_URL, title, serverId);
+    return module.start(id, download.url, getApiUrl(), title, serverId);
   }
   const settings = parseSettings(download.settings);
   if (!settings) {
@@ -349,7 +349,7 @@ const startInBackground = async (
     id,
     source,
     toQuery(settings),
-    API_URL,
+    getApiUrl(),
     title,
     serverId,
   );

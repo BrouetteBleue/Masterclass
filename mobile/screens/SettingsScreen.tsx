@@ -14,6 +14,7 @@ import AppText from '@/components/ui/AppText';
 import Button from '@/components/ui/Button';
 import Dialog from '@/components/ui/Dialog';
 import Icon from '@/components/ui/Icon';
+import TextField from '@/components/ui/TextField';
 import LegalDocumentView from '@/components/LegalDocumentView';
 import {
   clearAppCache,
@@ -26,7 +27,12 @@ import {BROWSER_DATA_CLEARED, CLOSE_ALL_TABS} from '@/hooks/useBrowserTabs';
 import WebData from '@/modules/web-data';
 import {colors, radius, spacing} from '@/theme';
 import {IconName} from '@/theme/icons';
-import {API_URL} from '@/utils/config';
+import {
+  DEFAULT_API_URL,
+  getApiUrl,
+  normalizeApiUrl,
+  setApiUrl,
+} from '@/utils/config';
 import {formatSize} from '@/utils/format';
 import {LegalDocument, PRIVACY, TERMS} from '@/utils/legal';
 import {expo} from '@/app.json';
@@ -73,7 +79,7 @@ const Section = ({title, children}: {title: string; children: ReactNode}) => (
   </View>
 );
 
-type Confirm = 'signOut' | 'closeTabs' | null;
+type Confirm = 'signOut' | 'closeTabs' | 'server' | null;
 type Server = 'unknown' | 'checking' | 'ok' | 'down';
 
 export default function SettingsScreen() {
@@ -82,6 +88,8 @@ export default function SettingsScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null); // the action just made
   const [server, setServer] = useState<Server>('unknown');
+  const [apiUrl, setApiUrlState] = useState(getApiUrl);
+  const [draftUrl, setDraftUrl] = useState('');
   const [document, setDocument] = useState<LegalDocument | null>(null);
 
   const refreshStorage = useCallback(() => {
@@ -137,6 +145,24 @@ export default function SettingsScreen() {
     setServer('checking');
     setServer((await isServerReachable()) ? 'ok' : 'down');
   };
+
+  const editServer = () => {
+    setDraftUrl(apiUrl);
+    setConfirm('server');
+  };
+
+  const saveServer = async (url: string | null) => {
+    setConfirm(null);
+    try {
+      await setApiUrl(url);
+    } catch (error) {
+      console.warn('Adresse du serveur non enregistrée', error);
+    }
+    setApiUrlState(getApiUrl());
+    checkServer();
+  };
+
+  const draftValid = normalizeApiUrl(draftUrl);
 
   return (
     <>
@@ -197,14 +223,23 @@ export default function SettingsScreen() {
 
         <Section title="Serveur">
           <Row
+            icon="edit"
+            title="Adresse du serveur"
+            detail={
+              apiUrl === DEFAULT_API_URL ? `${apiUrl} (par défaut)` : apiUrl
+            }
+            onPress={editServer}
+            right={<Icon name="chevronRight" color={colors.textTertiary} />}
+          />
+          <Row
             icon="cloud"
             title="Tester la connexion"
             detail={
               server === 'ok'
-                ? `Le serveur répond (${API_URL}).`
+                ? 'Le serveur répond.'
                 : server === 'down'
-                  ? `Pas de réponse de ${API_URL}. Vérifie que le serveur tourne et que le téléphone est sur le même réseau.`
-                  : API_URL
+                  ? 'Pas de réponse. Vérifie que le serveur tourne, que le téléphone est sur le même réseau Wi-Fi que le PC et que le pare-feu du PC laisse passer le port.'
+                  : undefined
             }
             danger={server === 'down'}
             busy={server === 'checking'}
@@ -266,6 +301,44 @@ export default function SettingsScreen() {
           </>
         }
       />
+      <Dialog
+        visible={confirm === 'server'}
+        title="Adresse du serveur"
+        message="Sur un vrai téléphone : l’adresse IP du PC qui fait tourner le serveur, sur le même réseau Wi-Fi, par exemple 192.168.1.34:3000."
+        onClose={() => setConfirm(null)}
+        actions={
+          <>
+            <Button
+              title="Annuler"
+              variant="ghost"
+              onPress={() => setConfirm(null)}
+            />
+            <Button
+              title="Enregistrer"
+              disabled={!draftValid}
+              onPress={() => saveServer(draftValid)}
+            />
+          </>
+        }>
+        <TextField
+          value={draftUrl}
+          onChangeText={setDraftUrl}
+          placeholder={DEFAULT_API_URL}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+          autoFocus
+          onSubmitEditing={() => draftValid && saveServer(draftValid)}
+        />
+        {apiUrl !== DEFAULT_API_URL && (
+          <Button
+            title={`Revenir à ${DEFAULT_API_URL}`}
+            variant="ghost"
+            onPress={() => saveServer(null)}
+            style={{alignSelf: 'flex-start'}}
+          />
+        )}
+      </Dialog>
       <LegalDocumentView
         document={document}
         onClose={() => setDocument(null)}
