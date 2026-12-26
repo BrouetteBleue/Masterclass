@@ -11,6 +11,11 @@ on:
         description: 'Adresse du serveur par défaut (modifiable ensuite dans Réglages), ex. http://192.168.1.34:3000'
         required: false
         default: ''
+      configuration:
+        description: 'Release : app autonome. Debug : client de développement (JS servi par « npx expo start --dev-client »)'
+        type: choice
+        options: [Release, Debug]
+        default: Release
   push:
     branches: [main]
     paths: ['.github/workflows/ios-ipa.yml']
@@ -28,6 +33,9 @@ jobs:
         working-directory: mobile
     env:
       EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+      CONFIGURATION: ${{ inputs.configuration || 'Release' }}
+      # Xcode's compilation cache (Swift, C, C++), kept outside ios/, which prebuild wipes.
+      XCODE_CAS: ${{ github.workspace }}/.xcode-cas
     steps:
       - uses: actions/checkout@v4
 
@@ -46,10 +54,27 @@ jobs:
           npm ci
           xcodebuild -version
 
+      - name: Cache CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: pods-${{ runner.os }}-${{ hashFiles('mobile/package-lock.json') }}
+          restore-keys: pods-${{ runner.os }}-
+
+      # A cache entry can't be overwritten: each run saves its own and starts
+      # from the latest one of the same configuration.
+      - name: Cache de compilation (lecture)
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.XCODE_CAS }}
+          key: xcode-cas-${{ env.CONFIGURATION }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: xcode-cas-${{ env.CONFIGURATION }}-
+
       - name: Projet iOS (expo prebuild)
         run: npx expo prebuild --platform ios --clean
 
-      - name: Compilation (Release, sans signature)
+      - name: Compilation (sans signature)
+        id: compile
         run: |
           cd ios
           workspace=$(ls -d *.xcworkspace | head -1)
@@ -57,20 +82,32 @@ jobs:
           xcodebuild \
             -workspace "$workspace" \
             -scheme "$scheme" \
-            -configuration Release \
+            -configuration "$CONFIGURATION" \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
+            ENABLE_DEBUG_DYLIB=NO \
+            COMPILATION_CACHE_ENABLE_CACHING=YES \
+            COMPILATION_CACHE_CAS_PATH="$XCODE_CAS" \
             build > build.log 2>&1 \
             || { grep -n "error:" build.log | head -50; tail -n 80 build.log; exit 1; }
           tail -n 5 build.log
+          du -sh "$XCODE_CAS" || echo "::warning::Cache de compilation Xcode absent"
+
+      # Also saved when the build fails, so fixing a Swift error doesn't start from scratch.
+      - name: Cache de compilation (écriture)
+        if: ${{ !cancelled() && steps.compile.outcome != 'skipped' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.XCODE_CAS }}
+          key: xcode-cas-${{ env.CONFIGURATION }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Paquet .ipa
         run: |
-          app=$(ls -d ios/build/Build/Products/Release-iphoneos/*.app | head -1)
+          app=$(ls -d ios/build/Build/Products/"$CONFIGURATION"-iphoneos/*.app | head -1)
           mkdir -p dist/Payload
           cp -R "$app" dist/Payload/
           cd dist && zip -qry Masterclass.ipa Payload
