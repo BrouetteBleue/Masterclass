@@ -4,6 +4,7 @@ import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {StackActions} from '@react-navigation/native';
 import {FileExplorerStack} from '@/screens/HomeScreen';
 import WebScreen from '@/screens/WebScreen';
+import SettingsScreen from '@/screens/SettingsScreen';
 import DownloadsScreen, {ClearDownloadsButton} from '@/screens/DownloadsScreen';
 import {useActiveDownloadCount} from '@/functions/DownloadQueue';
 import createFolder from '@/functions/Folders';
@@ -17,7 +18,6 @@ import {useRefreshContext} from '@/hooks/useRefreshHomeContext';
 import ActionSheet from '@/components/ui/ActionSheet';
 import Button from '@/components/ui/Button';
 import Dialog from '@/components/ui/Dialog';
-import EmptyState from '@/components/ui/EmptyState';
 import Icon from '@/components/ui/Icon';
 import IconButton from '@/components/ui/IconButton';
 import TextField from '@/components/ui/TextField';
@@ -308,18 +308,6 @@ const BackButton = ({navigation}: {navigation: any}) => {
             transform: [{scale: 1.15}],
           }
         }
-      />
-    </View>
-  );
-};
-
-const SettingsScreen = () => {
-  return (
-    <View style={{flex: 1, justifyContent: 'center'}}>
-      <EmptyState
-        icon="settings"
-        title="Bientôt disponible"
-        message="Les réglages de l'application arriveront ici."
       />
     </View>
   );

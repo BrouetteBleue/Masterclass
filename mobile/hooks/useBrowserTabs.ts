@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {EventRegister} from 'react-native-event-listeners';
 import {
   BrowserTab,
   deletePreview,
@@ -8,6 +9,11 @@ import {
   savePreview,
   updateTab,
 } from '@/functions/Windows';
+
+// sent by the settings: every tab closed (with the tab left) / the sites'
+// data erased (the page shown is loaded again, signed out)
+export const CLOSE_ALL_TABS = 'closeAllTabs';
+export const BROWSER_DATA_CLEARED = 'browserDataCleared';
 
 // The tabs of the browser: one is shown, the others keep their address,
 // title and a screenshot. Every change is saved at once.
@@ -61,6 +67,23 @@ export function useBrowserTabs() {
         ? remaining[Math.min(index, remaining.length - 1)].id
         : active,
     );
+  }, []);
+
+  // from the settings, which already closed every tab in the database
+  // (the browser may not be open): show the empty one left
+  useEffect(() => {
+    const listener = EventRegister.addEventListener(
+      CLOSE_ALL_TABS,
+      (tab: BrowserTab) => {
+        setTabs([tab]);
+        setActiveId(tab.id);
+      },
+    );
+    return () => {
+      if (typeof listener === 'string') {
+        EventRegister.removeEventListener(listener);
+      }
+    };
   }, []);
 
   // screenshot of the page, taken when the tab overview opens

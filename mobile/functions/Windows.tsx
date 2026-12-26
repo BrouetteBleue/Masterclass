@@ -64,6 +64,14 @@ export async function deleteTab(tab: BrowserTab): Promise<void> {
   await deletePreview(tab.preview);
 }
 
+// every tab closed: a single empty one is left, and returned
+export async function closeAllTabs(): Promise<BrowserTab> {
+  const tabs = await getTabs();
+  await db.runAsync('DELETE FROM windows');
+  await Promise.all(tabs.map(tab => deletePreview(tab.preview)));
+  return insertTab();
+}
+
 export async function deletePreview(preview: string | null): Promise<void> {
   if (preview) {
     await FileSystem.deleteAsync(toAbsolute(preview), {idempotent: true});

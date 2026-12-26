@@ -3,6 +3,7 @@ import {PixelRatio, Platform, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {WebView} from 'react-native-webview';
 import {captureRef} from 'react-native-view-shot';
+import {EventRegister} from 'react-native-event-listeners';
 import {Lobby} from '@/components/WebView/Lobby';
 import {NavigationBar} from '@/components/WebView/NavigationBar';
 import {SearchBar} from '@/components/WebView/SearchBar';
@@ -11,7 +12,7 @@ import {DownloadModal} from '@/components/WebView/DownloadModal';
 import LoadingBar from '@/components/WebView/LoadingBar';
 import PageError from '@/components/WebView/PageError';
 import TabOverview from '@/components/WebView/TabOverview';
-import {useBrowserTabs} from '@/hooks/useBrowserTabs';
+import {BROWSER_DATA_CLEARED, useBrowserTabs} from '@/hooks/useBrowserTabs';
 import {colors} from '@/theme';
 import {mediaKey} from '@/utils/url';
 
@@ -140,6 +141,18 @@ export default function WebScreen() {
     clearError();
     webViewRef.current?.reload();
   };
+
+  // signed out of every site from the settings: the page shown follows
+  useEffect(() => {
+    const listener = EventRegister.addEventListener(BROWSER_DATA_CLEARED, () =>
+      webViewRef.current?.reload(),
+    );
+    return () => {
+      if (typeof listener === 'string') {
+        EventRegister.removeEventListener(listener);
+      }
+    };
+  }, []);
 
   const stopLoading = () => {
     webViewRef.current?.stopLoading();
