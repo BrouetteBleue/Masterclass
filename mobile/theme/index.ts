@@ -26,6 +26,16 @@ export const colors = {
   audio: '#A592FF',
   audioSoft: 'rgba(165, 146, 255, 0.14)',
 
+  // Category colours of the documents
+  pdf: '#FF8A80',
+  pdfSoft: 'rgba(255, 138, 128, 0.14)',
+  document: '#6BB2FF',
+  documentSoft: 'rgba(107, 178, 255, 0.14)',
+  sheet: '#4CD99A',
+  sheetSoft: 'rgba(76, 217, 154, 0.14)',
+  slides: '#FFC25C',
+  slidesSoft: 'rgba(255, 194, 92, 0.14)',
+
   // States
   danger: '#FF5A67',
   dangerSoft: 'rgba(255, 90, 103, 0.14)',

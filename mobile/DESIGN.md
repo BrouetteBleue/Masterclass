@@ -29,6 +29,10 @@ Aucun composant n'écrit une couleur, une taille de texte ou un rayon en dur.
 | `accent` « Braise » | `#FF6A3D` | action principale, vidéo |
 | `onAccent` | `#0D0E12` | texte sur la Braise (6,7:1 ; le blanc ne fait que 2,8:1) |
 | `audio` « Lilas » | `#A592FF` | fichiers audio |
+| `pdf` | `#FF8A80` | fichiers PDF |
+| `document` | `#6BB2FF` | documents texte (Word, LibreOffice, RTF) |
+| `sheet` | `#4CD99A` | tableurs |
+| `slides` | `#FFC25C` | présentations |
 | `danger` | `#FF5A67` | suppression uniquement |
 | `success` | `#3DD68C` | confirmations |
 
@@ -78,7 +82,7 @@ Une icône seule a toujours un `label` lu par les lecteurs d'écran. Nouvelle ic
 | `TextField` | champ, bord Braise au focus ; forme `pill` pour la recherche |
 | `Dialog` | question ou saisie courte, dans le haut de l'écran pour laisser la place au clavier |
 | `ActionSheet`, `MenuGroup`, `MenuItem` | listes d'actions |
-| `Artwork` | miniature, ou icône teintée selon le type (dossier, audio, vidéo) |
+| `Artwork` | miniature, ou icône teintée selon le type (dossier, audio, vidéo, texte, PDF, document, tableur, présentation) |
 | `EmptyState` | écran vide : ce qui manque et comment le remplir |
 
 ## Ton

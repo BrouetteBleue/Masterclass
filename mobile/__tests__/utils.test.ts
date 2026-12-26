@@ -18,4 +18,5 @@ test('file types are detected from the extension', () => {
   expect(isAudioFile('mp4')).toBe(false);
   expect(getFileType('mp4')).toBe(FocussedFileType.Video);
   expect(getFileType('png')).toBe(FocussedFileType.Image);
+  expect(getFileType('pdf')).toBe(FocussedFileType.Document);
 });

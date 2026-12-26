@@ -14,6 +14,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import DocumentViewer from '@/components/DocumentViewer';
 import FileThumbnail from '@/components/FileThumnail';
 import {createStackNavigator, StackScreenProps} from '@react-navigation/stack';
 import {useCurrentUrl} from '@/hooks/useCurrentUrlContext';
@@ -21,6 +22,7 @@ import {useNavigationContext} from '@/hooks/useHeaderContext';
 import {useFocusEffect} from '@react-navigation/native';
 import {fetchFiles} from '@/functions/Files';
 import {useRefreshContext} from '@/hooks/useRefreshHomeContext';
+import {isDocument} from '@/utils/documents';
 import {isFile, isAudioFile} from '@/utils/utils';
 import {FocussedFileType} from '@/utils/constants';
 import {useFocussedFile} from '@/hooks/useFocussedFile';
@@ -118,8 +120,18 @@ export const HomeScreen = ({
     navigation.push('FileExplorer', {folder: id, title: subFolderName});
   };
 
+  // a document opens in the viewer, a sound or a video in the player
+  const [openDocument, setOpenDocument] = useState<FileType | null>(null);
   const handleFilePress = (id: number, url: string) => {
-    setCurrentUrl(url, id, isAudioFile(url.split('.').pop() ?? ''));
+    const extension = url.split('.').pop() ?? '';
+    const file = itemsRef.current?.find(
+      (item): item is FileType => isFile(item) && item.id === id,
+    );
+    if (file && isDocument(extension)) {
+      setOpenDocument(file);
+      return;
+    }
+    setCurrentUrl(url, id, isAudioFile(extension));
   };
 
   // --- drag and drop: this screen describes its grid to LibraryDrag ---
@@ -401,7 +413,7 @@ export const HomeScreen = ({
           <EmptyState
             icon="library"
             title="Ce dossier est vide"
-            message="Télécharge un média depuis l'onglet Explorer, ou crée un dossier avec le bouton + en haut."
+            message="Télécharge un média depuis l'onglet Explorer, ou ajoute des fichiers et des dossiers avec le bouton + en haut."
           />
         )}
         {folderCells.length > 0 && (
@@ -419,7 +431,7 @@ export const HomeScreen = ({
         {fileCells.length > 0 && (
           <View style={styles.section}>
             <AppText variant="overline" color="tertiary">
-              Médias · {files.length}
+              Fichiers · {files.length}
             </AppText>
             <View ref={fileGridRef} style={[styles.grid, {rowGap: spacing.xl}]}>
               {fileCells}
@@ -427,6 +439,11 @@ export const HomeScreen = ({
           </View>
         )}
       </ScrollView>
+      <DocumentViewer
+        file={openDocument}
+        onClose={() => setOpenDocument(null)}
+        onChanged={triggerRefresh}
+      />
     </View>
   );
 };

@@ -14,6 +14,7 @@ export enum FocussedFileType {
   Audio = 'audio',
   Image = 'image',
   Video = 'video',
+  Document = 'document',
   Folder = 'folder',
 }
 

@@ -1,5 +1,6 @@
 import {GestureResponderEvent, Pressable, View} from 'react-native';
 import React from 'react';
+import {isDocument} from '@/utils/documents';
 import {isFile, getFileType, getFileUri} from '@/utils/utils';
 import {FocussedFileType} from '@/utils/constants';
 import {formatDuration, formatName, formatSize} from '@/utils/format';
@@ -92,6 +93,14 @@ export default function FileThumbnail({
     );
   }
 
+  // length of a media, format of a document
+  const badge =
+    data.duration > 0
+      ? formatDuration(data.duration)
+      : isDocument(data.extension)
+        ? data.extension.toUpperCase()
+        : null;
+
   return (
     <Pressable
       onPress={handleClick}
@@ -109,7 +118,7 @@ export default function FileThumbnail({
           uri={data.thumbnail}
           style={{width: '100%', aspectRatio: 16 / 9}}
         />
-        {data.duration > 0 && (
+        {badge && (
           <View
             style={{
               position: 'absolute',
@@ -124,7 +133,7 @@ export default function FileThumbnail({
               variant="caption"
               color="white"
               style={{fontVariant: ['tabular-nums']}}>
-              {formatDuration(data.duration)}
+              {badge}
             </AppText>
           </View>
         )}

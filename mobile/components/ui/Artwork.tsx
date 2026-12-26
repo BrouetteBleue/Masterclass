@@ -2,22 +2,59 @@ import React from 'react';
 import {Image, StyleProp, View, ViewStyle} from 'react-native';
 import Icon from '@/components/ui/Icon';
 import {colors, radius} from '@/theme';
+import {getDocumentKind} from '@/utils/documents';
 import {isAudioFile, isFile} from '@/utils/utils';
 
-export type ArtworkKind = 'folder' | 'audio' | 'video';
+export type ArtworkKind =
+  | 'folder'
+  | 'audio'
+  | 'video'
+  | 'text'
+  | 'pdf'
+  | 'document'
+  | 'sheet'
+  | 'slides';
 
 export const getArtworkKind = (item: FileType | FolderType): ArtworkKind => {
   if (!isFile(item)) {
     return 'folder';
   }
-  return isAudioFile(item.extension) ? 'audio' : 'video';
+  return (
+    getDocumentKind(item.extension) ??
+    (isAudioFile(item.extension) ? 'audio' : 'video')
+  );
 };
 
 // Placeholder of each kind when there is no thumbnail
 const placeholders = {
-  folder: {icon: 'folder', background: colors.surfaceRaised, color: colors.textSecondary},
+  folder: {
+    icon: 'folder',
+    background: colors.surfaceRaised,
+    color: colors.textSecondary,
+  },
   audio: {icon: 'musicNote', background: colors.audioSoft, color: colors.audio},
   video: {icon: 'movie', background: colors.accentSoft, color: colors.accent},
+  text: {
+    icon: 'article',
+    background: colors.surfaceRaised,
+    color: colors.textSecondary,
+  },
+  pdf: {icon: 'pdf', background: colors.pdfSoft, color: colors.pdf},
+  document: {
+    icon: 'description',
+    background: colors.documentSoft,
+    color: colors.document,
+  },
+  sheet: {
+    icon: 'tableChart',
+    background: colors.sheetSoft,
+    color: colors.sheet,
+  },
+  slides: {
+    icon: 'slideshow',
+    background: colors.slidesSoft,
+    color: colors.slides,
+  },
 } as const;
 
 interface ArtworkProps {
@@ -51,9 +88,17 @@ export default function Artwork({
         style,
       ]}>
       {uri ? (
-        <Image source={{uri}} resizeMode="cover" style={{width: '100%', height: '100%'}} />
+        <Image
+          source={{uri}}
+          resizeMode="cover"
+          style={{width: '100%', height: '100%'}}
+        />
       ) : (
-        <Icon name={placeholder.icon} size={iconSize} color={placeholder.color} />
+        <Icon
+          name={placeholder.icon}
+          size={iconSize}
+          color={placeholder.color}
+        />
       )}
     </View>
   );

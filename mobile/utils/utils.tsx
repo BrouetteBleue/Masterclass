@@ -1,6 +1,7 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import {createVideoPlayer} from 'expo-video';
 import {audioFormats, videoFormats, FocussedFileType} from '@/utils/constants';
+import {isDocument} from '@/utils/documents';
 
 // Define the type for typescript
 export function isFile(item: FileType | FolderType): item is FileType {
@@ -51,6 +52,8 @@ export const getFileType = (extension: string) => {
     return FocussedFileType.Audio;
   } else if (videoFormats.includes(extension.toLowerCase())) {
     return FocussedFileType.Video;
+  } else if (isDocument(extension)) {
+    return FocussedFileType.Document;
   } else if (
     [
       'jpg',

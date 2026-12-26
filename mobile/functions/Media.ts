@@ -1,8 +1,10 @@
-// Add a media file to the library: the same steps for a download and an import.
+// Add a file to the library: the same steps for a download and an import.
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Thumb from 'expo-video-thumbnails';
+import {makePdfThumbnail} from '@/functions/Documents';
 import {insertFile} from '@/functions/Files';
 import {THUMBNAILS, toAbsolute} from '@/functions/paths';
+import {isDocument} from '@/utils/documents';
 import {getMediaDuration, isAudioFile} from '@/utils/utils';
 
 // file name without accents nor special characters
@@ -51,6 +53,20 @@ export const addToLibrary = async (
   folderId: number | null,
 ) => {
   const info = await FileSystem.getInfoAsync(fileUri);
+  if (isDocument(extension)) {
+    return insertFile({
+      name,
+      folder_id: folderId,
+      thumbnail:
+        extension.toLowerCase() === 'pdf'
+          ? await makePdfThumbnail(fileUri, name)
+          : null,
+      date: new Date().toISOString().split('T')[0],
+      duration: 0,
+      size: info.exists ? info.size : 0,
+      extension,
+    });
+  }
   const duration = await getMediaDuration(fileUri);
   const thumbnail = isAudioFile(extension)
     ? null

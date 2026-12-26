@@ -7,6 +7,7 @@ import {getFolderInfo} from '@/functions/Folders';
 import {addToLibrary, getFreeName, toFileName} from '@/functions/Media';
 import {ROOT} from '@/functions/paths';
 import {audioFormats, videoFormats} from '@/utils/constants';
+import {documentFormats} from '@/utils/documents';
 import {getFileUri} from '@/utils/utils';
 
 // a file chosen in a picker, already copied to the cache of the app
@@ -14,7 +15,7 @@ type PickedFile = {uri: string; name: string};
 
 export type ImportResult = {imported: number; failed: string[]};
 
-const playableFormats = [...audioFormats, ...videoFormats];
+const knownFormats = [...audioFormats, ...videoFormats, ...documentFormats];
 
 // "Ma vidéo.MP4" -> ["Ma vidéo", "mp4"]; the extension of the uri if the name has none
 const splitName = ({uri, name}: PickedFile) => {
@@ -28,7 +29,7 @@ const splitName = ({uri, name}: PickedFile) => {
 // move one picked file into the folder and record it
 const importFile = async (file: PickedFile, folderId: number | null) => {
   const {baseName, extension} = splitName(file);
-  if (!playableFormats.includes(extension)) {
+  if (!knownFormats.includes(extension)) {
     throw new Error(`Format non pris en charge : ${extension || 'inconnu'}`);
   }
 
@@ -91,12 +92,14 @@ export const importFromGallery = async (
   );
 };
 
-// audio and video files of the file manager; null if the user closed the picker
+// sounds, videos and documents of the file manager; null if the user closed
+// the picker
 export const importFromFiles = async (
   folderId: number | null,
 ): Promise<ImportResult | null> => {
   const picked = await DocumentPicker.getDocumentAsync({
-    type: ['audio/*', 'video/*'],
+    // application/*: PDF and office files, and the files Android can't name
+    type: ['audio/*', 'video/*', 'text/*', 'application/*'],
     multiple: true,
     copyToCacheDirectory: true,
   });

@@ -2,12 +2,18 @@ import React, {useState, ComponentRef, RefObject} from 'react';
 import {BlurView} from 'expo-blur';
 import {
   Alert,
+  Platform,
   View,
   Pressable,
   StyleSheet,
   useWindowDimensions,
 } from 'react-native';
 import {useFocussedFile} from '@/hooks/useFocussedFile';
+import {
+  openWithOtherApp,
+  refreshFileInfo,
+  shareFile,
+} from '@/functions/Documents';
 import {deleteFile, updateFile} from '@/functions/Files';
 import {deleteFolder, renameFolder} from '@/functions/Folders';
 import {saveToDevice} from '@/functions/Import';
@@ -18,6 +24,7 @@ import {startEffect} from '@/functions/DownloadQueue';
 import {EffectSettings} from '@/functions/Effects';
 import {FocussedFileType, FileExplorerOptions} from '@/utils/constants';
 import {EventRegister} from 'react-native-event-listeners';
+import {isDocument} from '@/utils/documents';
 import {isAudioFile, isFile} from '@/utils/utils';
 import {formatDate, formatName, formatSize} from '@/utils/format';
 import AppText from '@/components/ui/AppText';
@@ -161,6 +168,27 @@ export const FocussedFile = ({file, type, blurTarget}: FocussedFileProps) => {
 
   // videos go to the gallery, sounds to the Music folder of the phone
   const isAudio = isFile(file) && isAudioFile(file.extension);
+  const isDoc = isFile(file) && isDocument(file.extension);
+
+  // documents: edited or shared through the other apps of the phone
+  const handleOtherApp = async (action: (file: FileType) => Promise<void>) => {
+    if (!isFile(file)) {
+      return;
+    }
+    setFocussedFile(null, null);
+    try {
+      await action(file);
+      if (action === openWithOtherApp) {
+        await refreshFileInfo(file); // saved by the other app
+        EventRegister.emit('refreshHome');
+      }
+    } catch (error) {
+      Alert.alert(
+        'Action impossible',
+        error instanceof Error ? error.message : undefined,
+      );
+    }
+  };
   const handleSaveToDevice = async () => {
     if (!isFile(file)) {
       return;
@@ -231,14 +259,14 @@ export const FocussedFile = ({file, type, blurTarget}: FocussedFileProps) => {
               icon="folderMove"
               onPress={() => setSelectedOption(FileExplorerOptions.Move)}
             />
-            {isFile(file) && (
+            {isFile(file) && !isDoc && (
               <MenuItem
                 label="Effets"
                 icon="equalizer"
                 onPress={() => setSelectedOption(FileExplorerOptions.Effects)}
               />
             )}
-            {isFile(file) && (
+            {isFile(file) && !isDoc && (
               <MenuItem
                 label={
                   isAudio
@@ -247,6 +275,24 @@ export const FocussedFile = ({file, type, blurTarget}: FocussedFileProps) => {
                 }
                 icon="download"
                 onPress={handleSaveToDevice}
+              />
+            )}
+            {isDoc && (
+              <MenuItem
+                label={
+                  Platform.OS === 'android'
+                    ? 'Modifier avec une autre app'
+                    : 'Ouvrir avec une autre app'
+                }
+                icon="openInNew"
+                onPress={() => handleOtherApp(openWithOtherApp)}
+              />
+            )}
+            {isFile(file) && (
+              <MenuItem
+                label="Partager"
+                icon="share"
+                onPress={() => handleOtherApp(shareFile)}
               />
             )}
             <MenuItem

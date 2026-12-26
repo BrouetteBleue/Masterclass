@@ -7,6 +7,7 @@ import {useMediaPlayer} from '@/hooks/useMediaPlayer';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {usePanResponder} from '@/hooks/usePanResponder';
 import {useCurrentUrl} from '@/hooks/useCurrentUrlContext';
+import {isMediaFile} from '@/utils/documents';
 import {getFilePath, getFileUri, isAudioFile, isFile} from '@/utils/utils';
 import {colors, shadows} from '@/theme';
 
@@ -23,7 +24,10 @@ export default function MediaPlayer({uri, id, isAudio}: MediaPlayerProps) {
   const [timerId, setTimerId] = useState<any>(null);
   const [isFullScreen, setIsFullScreen] = useState(false);
   const {data, setCurrentUrl} = useCurrentUrl();
-  const files = data.filter(isFile);
+  // the queue of the player: the sounds and videos of the folder
+  const files = data.filter(
+    (item): item is FileType => isFile(item) && isMediaFile(item.extension),
+  );
   const title = uri.split('/').pop() ?? '';
   const currentName =
     files.find(file => file.id === id)?.name ?? title.replace(/\.[^.]+$/, '');
